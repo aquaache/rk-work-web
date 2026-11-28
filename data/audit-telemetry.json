@@ -1,0 +1,29 @@
+{
+  "scannedAt": "2026-11-27",
+  "sourceUrl": "https://rk-work.ma",
+  "totalRawWooProducts": 1999,
+  "validPricedProducts": 1962,
+  "brokenZeroPriceOrUnnamedCount": 37,
+  "missingImageProductsCount": 17,
+  "vcShortcodeProductsCount": 1,
+  "vcShortcodePages": [
+    "mentions-legales",
+    "politique-de-retour-et-de-remboursement",
+    "promotion",
+    "track-order",
+    "shipping",
+    "conditions-generales-de-vente",
+    "faqs",
+    "contact",
+    "a-propos",
+    "home",
+    "products-categories"
+  ],
+  "dirtyBrandDeHpCount": 23,
+  "hasPlaceholderPhone064": true,
+  "placeholderPhoneFound": "(064) 332-1233",
+  "hasEmptyEquipementBureau": true,
+  "equipementBureauCount": 0,
+  "shippingPageEnglishDummySnippet": "Worldwide Logistics, Air Freight Forwarding, Road Haulage Learn how to get a discount Shipping Options Proponents of content strategy may shun of dummy copy designers Standard Shipping $8.00 Delivery in 5 – 7 working days Express Shipping $",
+  "curatedCleanSkus": 356
+}

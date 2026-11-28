@@ -1,0 +1,161 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-background: #ffffff;
+  --color-surface: #f8fafc;
+  --color-card: #ffffff;
+  --color-foreground: #111513;
+  --color-muted: #f1f5f9;
+  --color-muted-foreground: #475569;
+  --color-border: #e2e8f0;
+  --color-primary: #0f172a;
+  --color-on-primary: #ffffff;
+  --color-brand: #1b7a30;
+  --color-brand-hover: #156126;
+  --color-brand-soft: #eaf7ed;
+  --color-brand-ink: #14532d;
+  --color-brand-accent: #29a242;
+  --color-rail: #0b1220;
+  --radius-card: 12px;
+  --radius-control: 8px;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background-color: var(--color-brand);
+    color: #ffffff;
+  }
+
+  input,
+  textarea {
+    caret-color: var(--color-brand);
+  }
+
+  a {
+    text-underline-offset: 3px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f8fafc;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+.rk-prose {
+  color: #334155;
+  line-height: 1.65;
+  font-size: 0.9375rem;
+}
+
+.rk-prose p {
+  margin-bottom: 0.875rem;
+}
+
+.rk-prose ul,
+.rk-prose ol {
+  margin: 0.75rem 0 1rem 1.25rem;
+  list-style-type: disc;
+}
+
+.rk-prose li {
+  margin-bottom: 0.375rem;
+}
+
+.rk-prose h2,
+.rk-prose h3,
+.rk-prose h4 {
+  color: #0f172a;
+  font-weight: 700;
+  margin-top: 1.35rem;
+  margin-bottom: 0.5rem;
+  letter-spacing: -0.02em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}
+
+.rk-prose strong,
+.rk-prose b {
+  font-weight: 600;
+  color: #111513;
+}
+
+.rk-prose li strong,
+.rk-prose li b {
+  font-weight: 500;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Schibsted Grotesk's tabular figures widen "." and ",", which breaks prices apart.
+   Columns are right-aligned, so proportional figures stay readable. */
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: normal;
+  }
+}
