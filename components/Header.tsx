@@ -12,11 +12,6 @@ const NAV_ITEMS = [
   { href: "/boutique", label: "Produits" },
   { href: "/a-propos", label: "Le magasin" },
   { href: "/contact", label: "Contact" },
-  { href: "/management", label: "Management" },
-] as const;
-
-const STAFF_ITEMS = [
-  { href: "/management", label: "Management" },
 ] as const;
 
 export function Logo() {
@@ -107,7 +102,7 @@ export function Header({ onOpenSearch }: { onOpenSearch: () => void }) {
 
       {menuOpen ? (
         <nav className="border-t border-line bg-white px-4 py-2 lg:hidden" aria-label="Navigation mobile">
-          {[...NAV_ITEMS, ...STAFF_ITEMS].map((item) => (
+          {NAV_ITEMS.map((item) => (
             <Link
               key={item.href}
               href={item.href}
@@ -141,10 +136,10 @@ export function StaffHeader() {
         </div>
         <div className="ml-auto flex items-center gap-2 sm:ml-0">
           <Link
-            href="/management"
-            className="inline-flex min-h-[38px] items-center rounded-full bg-slate-900 px-3.5 py-1 text-xs font-bold tracking-wide text-white uppercase shadow-sm hover:bg-slate-800"
+            href="/admin"
+            className="inline-flex min-h-[36px] items-center rounded-full bg-slate-900 px-3.5 py-1 text-xs font-semibold tracking-wide text-white hover:bg-slate-800"
           >
-            Management V2
+            Admin · Management
           </Link>
         </div>
         <Link

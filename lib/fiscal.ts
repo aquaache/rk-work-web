@@ -401,3 +401,73 @@ export function buildSage100Csv(
 
   return "\uFEFF" + rows.join("\r\n");
 }
+
+/**
+ * Formats a number in Moroccan invoice style: space thousands separator + comma decimal (e.g. "1 510,00").
+ */
+export function formatFactureAmount(value: number): string {
+  const fixed = roundMAD(value).toFixed(2);
+  const [intPart, decPart] = fixed.split(".");
+  const withSpaces = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  return `${withSpaces},${decPart}`;
+}
+
+const FR_UNITS = [
+  "", "UN", "DEUX", "TROIS", "QUATRE", "CINQ", "SIX", "SEPT", "HUIT", "NEUF",
+  "DIX", "ONZE", "DOUZE", "TREIZE", "QUATORZE", "QUINZE", "SEIZE", "DIX-SEPT", "DIX-HUIT", "DIX-NEUF",
+];
+const FR_TENS = ["", "", "VINGT", "TRENTE", "QUARANTE", "CINQUANTE", "SOIXANTE", "SOIXANTE", "QUATRE-VINGT", "QUATRE-VINGT"];
+
+function chunkToFrench(n: number): string {
+  if (n === 0) return "";
+  if (n < 20) return FR_UNITS[n];
+  if (n < 100) {
+    const t = Math.floor(n / 10);
+    const u = n % 10;
+    if (t === 7 || t === 9) {
+      const rem = 10 + u;
+      return `${FR_TENS[t]}${u === 1 && t === 7 ? " ET " : "-"}${FR_UNITS[rem]}`;
+    }
+    if (t === 8 && u === 0) return "QUATRE-VINGTS";
+    if (u === 0) return FR_TENS[t];
+    if (u === 1 && t < 8) return `${FR_TENS[t]} ET UN`;
+    return `${FR_TENS[t]}-${FR_UNITS[u]}`;
+  }
+  const h = Math.floor(n / 100);
+  const rem = n % 100;
+  const hWord = h === 1 ? "CENT" : `${FR_UNITS[h]} CENT${rem === 0 ? "S" : ""}`;
+  return rem === 0 ? hWord : `${hWord} ${chunkToFrench(rem)}`;
+}
+
+function integerToFrench(n: number): string {
+  if (n === 0) return "ZÉRO";
+  const parts: string[] = [];
+  const millions = Math.floor(n / 1_000_000);
+  const thousands = Math.floor((n % 1_000_000) / 1000);
+  const rest = n % 1000;
+  if (millions > 0) {
+    parts.push(millions === 1 ? "UN MILLION" : `${chunkToFrench(millions)} MILLIONS`);
+  }
+  if (thousands > 0) {
+    parts.push(thousands === 1 ? "MILLE" : `${chunkToFrench(thousands)} MILLE`);
+  }
+  if (rest > 0) {
+    parts.push(chunkToFrench(rest));
+  }
+  return parts.join(" ");
+}
+
+/**
+ * Converts a MAD total to uppercase French legal invoice wording (e.g. "MILLE HUIT CENT DOUZE DIRHAMS").
+ */
+export function numberToFrenchWords(amount: number): string {
+  const rounded = roundMAD(Math.abs(amount));
+  const whole = Math.floor(rounded);
+  const cents = Math.round((rounded - whole) * 100);
+  const dirhamWord = whole === 1 ? "DIRHAM" : "DIRHAMS";
+  if (cents === 0) {
+    return `${integerToFrench(whole)} ${dirhamWord}`;
+  }
+  const centWord = cents === 1 ? "CENTIME" : "CENTIMES";
+  return `${integerToFrench(whole)} ${dirhamWord} ET ${integerToFrench(cents)} ${centWord}`;
+}

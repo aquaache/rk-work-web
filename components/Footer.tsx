@@ -19,24 +19,13 @@ const COLUMNS = [
       { href: "/mentions-legales", label: "Mentions légales" },
     ],
   },
-  {
-    title: "Management",
-    links: [
-      { href: "/management", label: "Console RK WORK OS" },
-      { href: "/management?tab=pos", label: "Caisse POS Tactile" },
-      { href: "/management?tab=orders", label: "Commandes Web" },
-      { href: "/management?tab=pipeline", label: "Pipeline Commercial B2B" },
-      { href: "/management?tab=stock", label: "Stock & Inventaire" },
-      { href: "/management?tab=shift", label: "Sessions & Clôture Z" },
-    ],
-  },
 ] as const;
 
 export function Footer() {
   return (
     <footer className="border-t border-line bg-white no-print">
       <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-3 lg:col-span-2">
             <Logo />
             <p className="max-w-xs text-sm leading-relaxed text-body">{RK_WORK_INFO.storeAddress}</p>

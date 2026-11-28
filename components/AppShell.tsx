@@ -19,7 +19,13 @@ export function AppShell({
 }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const pathname = usePathname();
-  const staffArea = pathname === "/pos" || pathname === "/erp" || pathname === "/admin" || pathname.startsWith("/admin");
+  const staffArea =
+    pathname === "/pos" ||
+    pathname === "/erp" ||
+    pathname === "/admin" ||
+    pathname.startsWith("/admin") ||
+    pathname === "/management" ||
+    pathname.startsWith("/management");
   const searchItems = useMemo<SearchIndexItem[]>(
     () =>
       products.map((p) => ({

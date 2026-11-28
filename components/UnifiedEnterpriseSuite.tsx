@@ -48,6 +48,8 @@ import { DEMO_B2B_CLIENTS, useErp } from "@/lib/erp-store";
 import {
   buildSage100Csv,
   formatMAD,
+  formatFactureAmount,
+  numberToFrenchWords,
   roundMAD,
   validateMoroccanICE,
   buildClientWhatsAppUrl,
@@ -56,6 +58,15 @@ import { RK_WORK_INFO } from "@/lib/store-info";
 import { ShiftZModal } from "@/components/management/ShiftZModal";
 import { MultiLineQuoteModal } from "@/components/management/MultiLineQuoteModal";
 import { StockAdjustmentModal } from "@/components/management/StockAdjustmentModal";
+
+const RANDOM_FACTURE_CLIENTS = [
+  { name: "ATLAS INFORMATIQUE & RÉSEAUX SARL", ice: "002914872000039" },
+  { name: "MAROC ÉQUIPEMENTS BUREAUTIQUE SA", ice: "001742983000014" },
+  { name: "DOUKKALA TRAVAUX & SERVICES SARL", ice: "002481920000062" },
+  { name: "SOLUTIONS DIGITALES DU CENTRE SARL AU", ice: "003109482000088" },
+  { name: "SOCIÉTÉ EL JADIDA TRADING & TECH", ice: "001928374000051" },
+  { name: "COOPÉRATIVE AGRICOLE AL WIFAQ", ice: "002654109000027" },
+] as const;
 
 export type SuiteTab = "pos" | "orders" | "pipeline" | "stock" | "clients" | "sage" | "shift";
 
@@ -151,6 +162,7 @@ export function UnifiedEnterpriseSuite({
   // Modals state
   const [receiptModal, setReceiptModal] = useState<PosSaleRecord | null>(null);
   const [previewDoc, setPreviewDoc] = useState<ErpDocument | null>(null);
+  const [randomClientOverride, setRandomClientOverride] = useState<{ name: string; ice: string } | null>(null);
   const [previewOrder, setPreviewOrder] = useState<WebOrderRecord | null>(null);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
@@ -810,178 +822,117 @@ export function UnifiedEnterpriseSuite({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50/50 pb-16">
+    <div className="min-h-screen bg-slate-50/40 pb-16">
       {/* ============================================================ */}
-      {/* 0. MANAGEMENT V2 DARK SLATE COMMAND & SHIFT BAR */}
+      {/* 1. ULTRA-CLEAN ADMIN MANAGEMENT HEADER & KPI STRIP */}
       {/* ============================================================ */}
-      <div className="border-b border-slate-800 bg-slate-950 text-white no-print">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
-            <span className="flex h-2.5 w-2.5 relative">
-              <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${activeShift ? "bg-emerald-400" : "bg-amber-400"} opacity-75`} />
-              <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${activeShift ? "bg-emerald-500" : "bg-amber-500"}`} />
-            </span>
-            <div className="text-xs">
-              <span className="font-semibold text-slate-400">Management &gt; </span>
-              <span className="font-bold text-white uppercase tracking-wider">{activeTab}</span>
-            </div>
-            {activeShift ? (
-              <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-emerald-950/80 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300 border border-emerald-800/60 font-mono">
-                Caisse Active : {activeShift.cashierName} · Fond : {formatMAD(activeShift.openingCash)}
-              </span>
-            ) : (
-              <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-amber-950/80 px-2.5 py-0.5 text-[11px] font-medium text-amber-300 border border-amber-800/60">
-                Session Fermée
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShiftModalOpen(true)}
-              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-bold transition-colors cursor-pointer ${
-                activeShift
-                  ? "bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700"
-                  : "bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs"
-              }`}
-            >
-              <Banknote className="w-3.5 h-3.5" />
-              <span>{activeShift ? "Rapport Z / Clôture" : "Ouvrir Session Caisse"}</span>
-            </button>
-            <Link
-              href="/"
-              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-800 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800 hover:text-white"
-            >
-              <span>Site Web</span>
-            </Link>
-          </div>
-        </div>
-      </div>
-
-      {/* ============================================================ */}
-      {/* 1. TOP EXECUTIVE RIBBON & UNIFIED OPERATIONAL STATUS */}
-      {/* ============================================================ */}
-      <div className="border-b border-line bg-white shadow-xs no-print">
+      <div className="border-b border-line bg-white no-print">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-4">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                <h1 className="text-xl sm:text-2xl font-extrabold text-ink tracking-tight flex items-center gap-2">
-                  <span>RK WORK OS</span>
-                  <span className="text-xs font-bold uppercase tracking-wider text-brand bg-brand-soft px-2.5 py-0.5 rounded-full border border-brand/20">
-                    Système Intégré ERP &amp; POS
-                  </span>
-                </h1>
-              </div>
-              <p className="text-xs text-body">
-                Comptoir El Jadida · Synchronisation instantanée Caisse, Stock, Pipeline B2B &amp; Sage 100
-              </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-lg sm:text-xl font-bold text-ink tracking-tight">
+                Management
+              </h1>
+              <span className="text-xs text-body">/</span>
+              <span className="text-xs font-semibold text-body uppercase tracking-wider">
+                {activeTab}
+              </span>
+              {activeShift ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 border border-emerald-200">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  Session active · {activeShift.cashierName}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-700 border border-amber-200">
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                  Session fermée
+                </span>
+              )}
             </div>
 
-            <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShiftModalOpen(true)}
+                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-xs font-semibold text-ink hover:bg-panel transition-colors cursor-pointer"
+              >
+                <Banknote className="w-3.5 h-3.5 text-brand" />
+                <span>{activeShift ? "Rapport Z / Clôture" : "Ouvrir Caisse"}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setResetConfirmOpen(true)}
-                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 text-xs font-semibold text-body hover:text-ink hover:bg-panel transition-colors cursor-pointer"
+                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-xs font-medium text-body hover:text-ink hover:bg-panel transition-colors cursor-pointer"
                 title="Réinitialiser l'état de démonstration"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Réinitialiser Démo</span>
+                <span className="hidden sm:inline">Réinitialiser</span>
               </button>
-
               <Link
                 href="/boutique"
-                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-ink px-4 text-xs font-semibold text-white hover:bg-black transition-colors"
+                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800 transition-colors"
               >
                 <Store className="w-3.5 h-3.5" />
-                <span>Boutique en ligne</span>
+                <span>Boutique</span>
               </Link>
             </div>
           </div>
 
-          {/* 5 Operational KPIs */}
-          <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 pt-3 border-t border-line">
-            {/* KPI 1: CA Caisse */}
+          {/* 5 Clean Operational KPIs */}
+          <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
             <button
               type="button"
               onClick={() => setActiveTab("pos")}
-              className="rounded-xl border border-line bg-panel p-2.5 text-left hover:border-brand transition-colors cursor-pointer"
+              className="rounded-lg border border-line bg-slate-50/60 px-3 py-2.5 text-left hover:border-ink/30 transition-colors cursor-pointer"
             >
-              <div className="flex items-center justify-between text-[11px] font-semibold text-body">
-                <span>Caisse POS (Jour)</span>
-                <CreditCard className="w-3.5 h-3.5 text-brand" />
-              </div>
-              <p className="mt-1 text-base font-extrabold text-ink tabular-nums">
+              <span className="text-[11px] font-medium text-body">Caisse POS (Jour)</span>
+              <p className="mt-0.5 text-sm font-bold text-ink tabular-nums">
                 {formatMAD(posDayTotal)}
               </p>
-              <p className="text-[10px] text-body">{posSales.length} ticket(s) encaissé(s)</p>
             </button>
 
-            {/* KPI 2: Commandes Web */}
             <button
               type="button"
               onClick={() => setActiveTab("orders")}
-              className="rounded-xl border border-line bg-panel p-2.5 text-left hover:border-brand transition-colors cursor-pointer"
+              className="rounded-lg border border-line bg-slate-50/60 px-3 py-2.5 text-left hover:border-ink/30 transition-colors cursor-pointer"
             >
-              <div className="flex items-center justify-between text-[11px] font-semibold text-body">
-                <span>Commandes Web</span>
-                <ShoppingBag className="w-3.5 h-3.5 text-blue-600" />
-              </div>
-              <p className="mt-1 text-base font-extrabold text-ink tabular-nums">
+              <span className="text-[11px] font-medium text-body">Commandes Web</span>
+              <p className="mt-0.5 text-sm font-bold text-ink tabular-nums">
                 {activeWebOrdersCount} en attente
               </p>
-              <p className="text-[10px] text-body">{webOrders.length} commande(s) totale(s)</p>
             </button>
 
-            {/* KPI 3: Facturé B2B */}
             <button
               type="button"
               onClick={() => setActiveTab("pipeline")}
-              className="rounded-xl border border-line bg-panel p-2.5 text-left hover:border-brand transition-colors cursor-pointer"
+              className="rounded-lg border border-line bg-slate-50/60 px-3 py-2.5 text-left hover:border-ink/30 transition-colors cursor-pointer"
             >
-              <div className="flex items-center justify-between text-[11px] font-semibold text-body">
-                <span>Facturé B2B (TTC)</span>
-                <FileText className="w-3.5 h-3.5 text-emerald-600" />
-              </div>
-              <p className="mt-1 text-base font-extrabold text-ink tabular-nums">
+              <span className="text-[11px] font-medium text-body">Facturé B2B</span>
+              <p className="mt-0.5 text-sm font-bold text-ink tabular-nums">
                 {formatMAD(billedB2BTotal)}
               </p>
-              <p className="text-[10px] text-body">{documents.length} document(s) légaux</p>
             </button>
 
-            {/* KPI 4: Stock Magasin */}
             <button
               type="button"
               onClick={() => setActiveTab("stock")}
-              className="rounded-xl border border-line bg-panel p-2.5 text-left hover:border-brand transition-colors cursor-pointer"
+              className="rounded-lg border border-line bg-slate-50/60 px-3 py-2.5 text-left hover:border-ink/30 transition-colors cursor-pointer"
             >
-              <div className="flex items-center justify-between text-[11px] font-semibold text-body">
-                <span>Stock Magasin (HT)</span>
-                <Package className="w-3.5 h-3.5 text-purple-600" />
-              </div>
-              <p className="mt-1 text-base font-extrabold text-ink tabular-nums">
+              <span className="text-[11px] font-medium text-body">Stock (HT)</span>
+              <p className="mt-0.5 text-sm font-bold text-ink tabular-nums">
                 {formatMAD(stockStats.totalValHT)}
               </p>
-              <p className="text-[10px] text-body">{stockStats.lowCount} alerte(s) stock</p>
             </button>
 
-            {/* KPI 5: Sage 100 */}
             <button
               type="button"
               onClick={() => setActiveTab("sage")}
-              className="col-span-2 sm:col-span-1 rounded-xl border border-line bg-panel p-2.5 text-left hover:border-brand transition-colors cursor-pointer"
+              className="col-span-2 sm:col-span-1 rounded-lg border border-line bg-slate-50/60 px-3 py-2.5 text-left hover:border-ink/30 transition-colors cursor-pointer"
             >
-              <div className="flex items-center justify-between text-[11px] font-semibold text-body">
-                <span>Comptabilité Sage</span>
-                <FileSpreadsheet className="w-3.5 h-3.5 text-amber-600" />
-              </div>
-              <p className="mt-1 text-base font-extrabold text-ink flex items-center gap-1.5">
-                <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                  Équilibré (D=C)
-                </span>
+              <span className="text-[11px] font-medium text-body">Sage 100 (D=C)</span>
+              <p className="mt-0.5 text-sm font-bold text-emerald-700 tabular-nums">
+                {formatMAD(sageJournalLines.debitSum)}
               </p>
-              <p className="text-[10px] text-body tabular-nums">{formatMAD(sageJournalLines.debitSum)}</p>
             </button>
           </div>
         </div>
@@ -2826,122 +2777,250 @@ export function UnifiedEnterpriseSuite({
         </div>
       ) : null}
 
-      {/* DGI INVOICE / QUOTE PREVIEW MODAL */}
-      {previewDoc ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Aperçu ${previewDoc.number}`}
-        >
-          <div className="w-full max-w-3xl rounded-2xl border border-line bg-white overflow-hidden shadow-2xl">
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-line no-print bg-panel">
-              <span className="text-sm font-bold text-ink">
-                {STAGE_LABELS[previewDoc.stage]} · {previewDoc.number}
-              </span>
-              <button
-                type="button"
-                onClick={() => setPreviewDoc(null)}
-                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-full text-body hover:bg-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+      {/* DGI INVOICE / QUOTE PREVIEW MODAL — FACTURE CLASSIC FORMAT */}
+      {previewDoc ? (() => {
+        const displayClientName = randomClientOverride?.name ?? previewDoc.clientName;
+        const displayClientIce = randomClientOverride?.ice ?? previewDoc.clientIce;
+        const dateFormatted = previewDoc.createdAt.slice(0, 10).split("-").reverse().join("-");
+        const docLabelUpper =
+          previewDoc.stage === "FACTURE"
+            ? "FACTURE"
+            : previewDoc.stage === "DEVIS"
+            ? "DEVIS"
+            : previewDoc.stage === "BC"
+            ? "BON DE COMMANDE"
+            : previewDoc.stage === "BL"
+            ? "BON DE LIVRAISON"
+            : "AVOIR";
+        const docPhraseNoun =
+          previewDoc.stage === "FACTURE"
+            ? "facture"
+            : previewDoc.stage === "DEVIS"
+            ? "devis"
+            : previewDoc.stage === "BC"
+            ? "commande"
+            : previewDoc.stage === "BL"
+            ? "livraison"
+            : "avoir";
+        const payCode =
+          previewDoc.paymentMethod === "Espèces"
+            ? "ESP"
+            : previewDoc.paymentMethod === "Carte TPE"
+            ? "TPE"
+            : previewDoc.paymentMethod === "Chèque"
+            ? "CHÈQUE"
+            : "VIREMENT";
 
-            <div className="p-6 sm:p-8 space-y-6 max-h-[75vh] overflow-y-auto text-xs text-ink">
-              <div className="flex flex-col sm:flex-row justify-between gap-4 border-b border-line pb-4">
-                <div>
-                  <p className="text-lg font-extrabold text-ink">{RK_WORK_INFO.legalName}</p>
-                  <p className="text-body max-w-xs">{RK_WORK_INFO.storeAddress}</p>
-                  <p className="text-body">Tél : {RK_WORK_INFO.phoneGsm}</p>
-                  <p className="font-mono text-body">ICE : {RK_WORK_INFO.ice}</p>
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Aperçu ${previewDoc.number}`}
+          >
+            <div className="w-full max-w-3xl rounded-xl border border-line bg-white overflow-hidden shadow-2xl">
+              <div className="flex items-center justify-between px-5 py-3 border-b border-line no-print bg-panel">
+                <span className="text-sm font-bold text-ink">
+                  {STAGE_LABELS[previewDoc.stage]} · {previewDoc.number}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const pick =
+                        RANDOM_FACTURE_CLIENTS[
+                          Math.floor(Math.random() * RANDOM_FACTURE_CLIENTS.length)
+                        ];
+                      setRandomClientOverride(pick);
+                    }}
+                    className="min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-xs font-semibold text-ink hover:bg-slate-50 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Client aléatoire</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreviewDoc(null);
+                      setRandomClientOverride(null);
+                    }}
+                    className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full text-body hover:bg-white cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
-                <div className="text-left sm:text-right space-y-1">
-                  <p className="text-sm font-extrabold text-brand">
-                    {STAGE_LABELS[previewDoc.stage].toUpperCase()} N° {previewDoc.number}
+              </div>
+
+              {/* CLASSIC FACTURE SHEET */}
+              <div className="p-6 sm:p-10 max-h-[78vh] overflow-y-auto bg-white text-black font-sans">
+                {/* Top Gray Header Box */}
+                <div className="border-[1.5px] border-black bg-[#bfbfbf] py-2.5 px-4 text-center">
+                  <p className="text-xl sm:text-2xl font-bold tracking-wide uppercase text-black font-serif">
+                    {RK_WORK_INFO.legalName.toUpperCase()}
                   </p>
-                  <p className="font-mono">Date : {previewDoc.createdAt.slice(0, 10)}</p>
-                  <p>Échéance : {previewDoc.dueDate.slice(0, 10)}</p>
-                  {previewDoc.tenderRef ? (
-                    <p className="font-semibold text-brand">Réf AO : {previewDoc.tenderRef}</p>
-                  ) : null}
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-black mt-0.5">
+                    DISTRIBUTION INFORMATIQUE, RÉSEAUX &amp; ÉQUIPEMENTS
+                  </p>
+                </div>
+
+                {/* Centered Underlined Metadata */}
+                <div className="mt-4 text-center space-y-1.5 text-black">
+                  <p className="text-xs font-bold underline underline-offset-2">
+                    {RK_WORK_INFO.city.toUpperCase()} le : {dateFormatted}
+                  </p>
+                  <p className="text-sm font-bold underline underline-offset-2 uppercase">
+                    CLIENT : {displayClientName}
+                  </p>
+                  <p className="text-xs font-bold underline underline-offset-2">
+                    ICE : {displayClientIce}
+                  </p>
+                  <p className="text-sm sm:text-base font-bold underline underline-offset-2 uppercase pt-0.5">
+                    {docLabelUpper} N:{previewDoc.number}
+                  </p>
+                  <p className="text-xs font-bold uppercase tracking-wide">
+                    {previewDoc.paymentMethod === "Espèces" ? "AU COMPTANT" : previewDoc.paymentMethod.toUpperCase()}
+                  </p>
+                </div>
+
+                {/* Main Bordered Table */}
+                <div className="mt-5">
+                  <table className="w-full border-collapse text-xs text-black">
+                    <thead>
+                      <tr className="bg-[#bfbfbf]">
+                        <th className="border-[1.5px] border-black py-1.5 px-2 text-center font-bold uppercase w-[46%]">
+                          DESIGNATION
+                        </th>
+                        <th className="border-[1.5px] border-black py-1.5 px-2 text-center font-bold uppercase w-[10%]">
+                          QTE
+                        </th>
+                        <th className="border-[1.5px] border-black py-1.5 px-2 text-center font-bold uppercase w-[14%]">
+                          UNITE
+                        </th>
+                        <th className="border-[1.5px] border-black py-1.5 px-2 text-center font-bold uppercase w-[15%]">
+                          P U HT
+                        </th>
+                        <th className="border-[1.5px] border-black py-1.5 px-2 text-center font-bold uppercase w-[15%]">
+                          TOTAL HT
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {previewDoc.lines.map((l) => (
+                        <tr key={l.productId}>
+                          <td className="border-x-[1.5px] border-black py-1.5 px-2.5 text-center font-bold uppercase">
+                            {l.name}
+                          </td>
+                          <td className="border-x-[1.5px] border-black py-1.5 px-2 text-center font-bold tabular-nums">
+                            {l.qty}
+                          </td>
+                          <td className="border-x-[1.5px] border-black py-1.5 px-2 text-center font-bold uppercase">
+                            PIÈCE
+                          </td>
+                          <td className="border-x-[1.5px] border-black py-1.5 px-2 text-right font-bold tabular-nums">
+                            {formatFactureAmount(l.unitPriceHT)}
+                          </td>
+                          <td className="border-x-[1.5px] border-black py-1.5 px-2 text-right font-bold tabular-nums">
+                            {formatFactureAmount(l.lineHT)}
+                          </td>
+                        </tr>
+                      ))}
+                      {/* Empty filler rows to preserve tall classic invoice box */}
+                      <tr className="h-28">
+                        <td className="border-x-[1.5px] border-b-[1.5px] border-black" />
+                        <td className="border-x-[1.5px] border-b-[1.5px] border-black" />
+                        <td className="border-x-[1.5px] border-b-[1.5px] border-black" />
+                        <td className="border-x-[1.5px] border-b-[1.5px] border-black" />
+                        <td className="border-x-[1.5px] border-b-[1.5px] border-black" />
+                      </tr>
+                      {/* Totals Block */}
+                      <tr>
+                        <td colSpan={2} />
+                        <td
+                          colSpan={2}
+                          className="border-[1.5px] border-black bg-[#bfbfbf] py-1.5 px-2 text-center font-bold uppercase"
+                        >
+                          TOTAL HT
+                        </td>
+                        <td className="border-[1.5px] border-black py-1.5 px-2 text-right font-bold tabular-nums">
+                          {formatFactureAmount(previewDoc.totalHT)}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td colSpan={2} />
+                        <td
+                          colSpan={2}
+                          className="border-[1.5px] border-black bg-[#bfbfbf] py-1.5 px-2 text-center font-bold uppercase"
+                        >
+                          TVA 20%
+                        </td>
+                        <td className="border-[1.5px] border-black py-1.5 px-2 text-right font-bold tabular-nums">
+                          {formatFactureAmount(previewDoc.totalTVA)}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td colSpan={2} />
+                        <td
+                          colSpan={2}
+                          className="border-[1.5px] border-black bg-[#bfbfbf] py-1.5 px-2 text-center font-bold uppercase"
+                        >
+                          TOTAL TTC
+                        </td>
+                        <td className="border-[1.5px] border-black py-1.5 px-2 text-right font-bold tabular-nums">
+                          {formatFactureAmount(previewDoc.totalTTC)}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Legal Amount in Words & Payment Line */}
+                <div className="mt-10 space-y-4 text-xs text-black">
+                  <p className="text-center font-bold">
+                    Arrêtée la présente {docPhraseNoun} à la somme de :{numberToFrenchWords(previewDoc.totalTTC)}
+                  </p>
+                  <p className="font-bold uppercase">
+                    PAYE: {payCode}
+                  </p>
+                </div>
+
+                {/* Bottom Centered Underlined Legal Footer */}
+                <div className="mt-16 pt-4 text-center space-y-1 text-[11px] font-bold text-black">
+                  <p className="underline underline-offset-2">
+                    Adress :{RK_WORK_INFO.storeAddress.toUpperCase()}
+                  </p>
+                  <p className="underline underline-offset-2">
+                    IF:{RK_WORK_INFO.ifFiscal} - PATENTE: {RK_WORK_INFO.patente} - RC:{RK_WORK_INFO.rc}
+                  </p>
+                  <p className="underline underline-offset-2">
+                    ICE :{RK_WORK_INFO.ice}
+                  </p>
                 </div>
               </div>
 
-              <div className="rounded-xl border border-line bg-panel p-4 space-y-1">
-                <p className="font-extrabold text-ink text-sm">Destinataire : {previewDoc.clientName}</p>
-                <p className="font-mono text-body">ICE : {previewDoc.clientIce}</p>
-                <p className="text-body">Ville : {previewDoc.clientCity}</p>
+              <div className="border-t border-line bg-panel px-5 py-3 flex items-center justify-end gap-2 no-print">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="min-h-[42px] inline-flex items-center gap-1.5 rounded-lg bg-ink px-4 text-xs font-bold text-white hover:bg-black cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>Imprimer / PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewDoc(null);
+                    setRandomClientOverride(null);
+                  }}
+                  className="min-h-[42px] px-4 rounded-lg border border-line bg-white text-xs font-bold text-body hover:bg-panel cursor-pointer"
+                >
+                  Fermer
+                </button>
               </div>
-
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-line text-body font-bold text-[11px]">
-                    <th className="py-2.5">Désignation</th>
-                    <th className="py-2.5 text-right">Qté</th>
-                    <th className="py-2.5 text-right">Prix Unit. HT</th>
-                    <th className="py-2.5 text-right">Total HT</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {previewDoc.lines.map((l) => (
-                    <tr key={l.productId}>
-                      <td className="py-2.5 pr-3">
-                        <p className="font-bold text-ink">{l.name}</p>
-                        <p className="text-[11px] text-body font-mono">
-                          {l.sku} · Garantie {l.warrantyMonths} mois
-                        </p>
-                      </td>
-                      <td className="py-2.5 text-right tabular-nums">{l.qty}</td>
-                      <td className="py-2.5 text-right tabular-nums">{formatMAD(l.unitPriceHT)}</td>
-                      <td className="py-2.5 text-right font-bold tabular-nums">{formatMAD(l.lineHT)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              <div className="flex justify-end">
-                <div className="w-full sm:w-64 space-y-1.5 rounded-xl border border-line bg-panel p-3.5 text-xs">
-                  <div className="flex justify-between">
-                    <span className="text-body">Total HT :</span>
-                    <span className="tabular-nums font-semibold">{formatMAD(previewDoc.totalHT)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-body">TVA (20%) :</span>
-                    <span className="tabular-nums font-semibold">{formatMAD(previewDoc.totalTVA)}</span>
-                  </div>
-                  <div className="flex justify-between border-t border-line pt-1.5 text-sm font-extrabold text-ink">
-                    <span>Total TTC :</span>
-                    <span className="tabular-nums text-brand">{formatMAD(previewDoc.totalTTC)}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="border-t border-line pt-3 text-[11px] text-body text-center">
-                {RK_WORK_INFO.legalName} · Capital {RK_WORK_INFO.capital} · RC {RK_WORK_INFO.rc} · IF {RK_WORK_INFO.ifFiscal} · TP {RK_WORK_INFO.patente} · CNSS {RK_WORK_INFO.cnss} · ICE {RK_WORK_INFO.ice}
-              </div>
-            </div>
-
-            <div className="border-t border-line bg-panel px-5 py-3 flex items-center justify-end gap-2 no-print">
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-ink px-4 text-xs font-bold text-white hover:bg-black cursor-pointer"
-              >
-                <Printer className="w-4 h-4" />
-                <span>Imprimer / PDF</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setPreviewDoc(null)}
-                className="min-h-[44px] px-4 rounded-xl border border-line bg-white text-xs font-bold text-body hover:bg-panel cursor-pointer"
-              >
-                Fermer
-              </button>
             </div>
           </div>
-        </div>
-      ) : null}
+        );
+      })() : null}
 
       {/* WEB ORDER DETAILS MODAL */}
       {previewOrder ? (
