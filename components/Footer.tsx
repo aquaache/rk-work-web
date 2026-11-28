@@ -20,11 +20,14 @@ const COLUMNS = [
     ],
   },
   {
-    title: "Administration",
+    title: "Management",
     links: [
-      { href: "/pos", label: "Caisse POS" },
-      { href: "/erp", label: "Gestion ERP" },
-      { href: "/admin", label: "Console RK WORK OS" },
+      { href: "/management", label: "Console RK WORK OS" },
+      { href: "/management?tab=pos", label: "Caisse POS Tactile" },
+      { href: "/management?tab=orders", label: "Commandes Web" },
+      { href: "/management?tab=pipeline", label: "Pipeline Commercial B2B" },
+      { href: "/management?tab=stock", label: "Stock & Inventaire" },
+      { href: "/management?tab=shift", label: "Sessions & Clôture Z" },
     ],
   },
 ] as const;

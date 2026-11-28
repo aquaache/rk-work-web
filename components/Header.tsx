@@ -12,12 +12,11 @@ const NAV_ITEMS = [
   { href: "/boutique", label: "Produits" },
   { href: "/a-propos", label: "Le magasin" },
   { href: "/contact", label: "Contact" },
-  { href: "/erp", label: "Caisse & Gestion" },
+  { href: "/management", label: "Management" },
 ] as const;
 
 const STAFF_ITEMS = [
-  { href: "/pos", label: "Caisse POS" },
-  { href: "/erp", label: "Gestion ERP" },
+  { href: "/management", label: "Management" },
 ] as const;
 
 export function Logo() {
@@ -140,20 +139,14 @@ export function StaffHeader() {
         <div className="w-[104px] shrink-0 sm:w-auto [&_img]:w-full sm:[&_img]:w-auto">
           <Logo />
         </div>
-        <nav className="ml-auto flex items-center rounded-full bg-panel p-1 sm:ml-0" aria-label="Espace équipe">
-          {STAFF_ITEMS.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={pathname === item.href ? "page" : undefined}
-              className={`inline-flex min-h-[44px] items-center rounded-full px-3 text-sm font-semibold sm:px-4 ${
-                pathname === item.href ? "bg-white text-ink shadow-sm" : "text-body"
-              }`}
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
+        <div className="ml-auto flex items-center gap-2 sm:ml-0">
+          <Link
+            href="/management"
+            className="inline-flex min-h-[38px] items-center rounded-full bg-slate-900 px-3.5 py-1 text-xs font-bold tracking-wide text-white uppercase shadow-sm hover:bg-slate-800"
+          >
+            Management V2
+          </Link>
+        </div>
         <Link
           href="/"
           className="inline-flex min-h-[44px] items-center text-sm font-medium text-body hover:text-ink sm:ml-auto"

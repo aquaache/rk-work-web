@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -38,6 +38,9 @@ import type {
   PaymentMethod,
   PosSaleRecord,
   ProductRecord,
+  RegisterShift,
+  SplitPaymentDetail,
+  StockAdjustmentRecord,
   WebOrderRecord,
   WebOrderStatus,
 } from "@/lib/types";
@@ -50,8 +53,11 @@ import {
   buildClientWhatsAppUrl,
 } from "@/lib/fiscal";
 import { RK_WORK_INFO } from "@/lib/store-info";
+import { ShiftZModal } from "@/components/management/ShiftZModal";
+import { MultiLineQuoteModal } from "@/components/management/MultiLineQuoteModal";
+import { StockAdjustmentModal } from "@/components/management/StockAdjustmentModal";
 
-export type SuiteTab = "pos" | "orders" | "pipeline" | "stock" | "clients" | "sage";
+export type SuiteTab = "pos" | "orders" | "pipeline" | "stock" | "clients" | "sage" | "shift";
 
 interface PosCartItem {
   product: ProductRecord;
@@ -110,6 +116,16 @@ export function UnifiedEnterpriseSuite({
     documents,
     posSales,
     webOrders,
+    activeShift,
+    shiftHistory,
+    openRegisterShift,
+    closeRegisterShift,
+    heldTickets,
+    holdTicket,
+    resumeTicket,
+    deleteHeldTicket,
+    stockAdjustments,
+    adjustStock,
     createDevis,
     createWebOrder,
     confirmWebOrderWhatsApp,
@@ -138,6 +154,27 @@ export function UnifiedEnterpriseSuite({
   const [previewOrder, setPreviewOrder] = useState<WebOrderRecord | null>(null);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
+  // V2 Modals & Extension States
+  const [shiftModalOpen, setShiftModalOpen] = useState(false);
+  const [multiLineQuoteOpen, setMultiLineQuoteOpen] = useState(false);
+  const [stockAdjModalOpen, setStockAdjModalOpen] = useState(false);
+  const [selectedStockProduct, setSelectedStockProduct] = useState<ProductRecord | null>(null);
+
+  // Global keyboard shortcuts (F1 to F7)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "F1") { e.preventDefault(); setActiveTab("pos"); }
+      else if (e.key === "F2") { e.preventDefault(); setActiveTab("orders"); }
+      else if (e.key === "F3") { e.preventDefault(); setActiveTab("pipeline"); }
+      else if (e.key === "F4") { e.preventDefault(); setActiveTab("stock"); }
+      else if (e.key === "F5") { e.preventDefault(); setActiveTab("clients"); }
+      else if (e.key === "F6") { e.preventDefault(); setActiveTab("sage"); }
+      else if (e.key === "F7") { e.preventDefault(); setActiveTab("shift"); }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
   // ==========================================
   // POS MODULE STATE
   // ==========================================
@@ -157,6 +194,14 @@ export function UnifiedEnterpriseSuite({
   const [posErrorMsg, setPosErrorMsg] = useState("");
   const [mobilePosView, setMobilePosView] = useState<"catalog" | "ticket">("catalog");
   const [webPickupDrawerOpen, setWebPickupDrawerOpen] = useState(false);
+
+  // V2 POS Features: Split Payments, Barcode Scanning, Held Tickets
+  const [barcodeInput, setBarcodeInput] = useState("");
+  const [isSplitMode, setIsSplitMode] = useState(false);
+  const [splitCash, setSplitCash] = useState("");
+  const [splitCard, setSplitCard] = useState("");
+  const [splitCheck, setSplitCheck] = useState("");
+  const [heldTicketsDrawerOpen, setHeldTicketsDrawerOpen] = useState(false);
 
   // ==========================================
   // ORDERS MODULE STATE
@@ -348,15 +393,40 @@ export function UnifiedEnterpriseSuite({
       );
     }
 
-    // POS Cash Sales (5161 Caisse / 5141 TPE)
+    // POS Cash & Split Sales (5161 Caisse / 5141 TPE / 5111 Chèque)
     for (const sale of posSales) {
       const date = sale.createdAt.slice(0, 10);
-      const compteTresor = sale.paymentMethod === "Espèces" ? "516100" : "514100";
-      debitSum += sale.totalTTC;
       creditSum += sale.totalHT + sale.totalTVA;
 
-      entries.push(
-        {
+      if (sale.splitPayments && sale.splitPayments.length > 0) {
+        for (const sp of sale.splitPayments) {
+          const acc =
+            sp.method === "Espèces"
+              ? "516100"
+              : sp.method === "Carte TPE"
+              ? "514100"
+              : "511100";
+          debitSum += sp.amount;
+          entries.push({
+            date,
+            piece: sale.ticketNumber,
+            compte: acc,
+            client: sale.clientName,
+            ice: sale.clientIce || "COMPTOIR",
+            libelle: `Ticket Caisse ${sale.ticketNumber} (${sp.method})`,
+            debit: sp.amount,
+            credit: 0,
+          });
+        }
+      } else {
+        const compteTresor =
+          sale.paymentMethod === "Espèces"
+            ? "516100"
+            : sale.paymentMethod === "Carte TPE"
+            ? "514100"
+            : "511100";
+        debitSum += sale.totalTTC;
+        entries.push({
           date,
           piece: sale.ticketNumber,
           compte: compteTresor,
@@ -365,7 +435,10 @@ export function UnifiedEnterpriseSuite({
           libelle: `Ticket Caisse ${sale.ticketNumber} (${sale.paymentMethod})`,
           debit: sale.totalTTC,
           credit: 0,
-        },
+        });
+      }
+
+      entries.push(
         {
           date,
           piece: sale.ticketNumber,
@@ -540,7 +613,70 @@ export function UnifiedEnterpriseSuite({
     });
   };
 
-  // POS Checkout Handler
+  // POS Barcode Scanner Handler
+  const handleBarcodeSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const query = barcodeInput.trim().toLowerCase();
+    if (!query) return;
+    const match = products.find(
+      (p) =>
+        p.sku.toLowerCase() === query ||
+        p.name.toLowerCase().includes(query)
+    );
+    if (match) {
+      addItemToPos(match);
+      setBarcodeInput("");
+      setPosErrorMsg("");
+    } else {
+      setPosErrorMsg(`Aucun article trouvé pour le code/référence : "${query}"`);
+    }
+  };
+
+  // Hold current ticket (Mise en attente)
+  const handleHoldTicket = () => {
+    if (posCart.length === 0) return;
+    const held = holdTicket(
+      posCart.map((i) => ({
+        productId: i.product.id,
+        slug: i.product.slug,
+        name: i.product.name,
+        sku: i.product.sku,
+        brand: i.product.brand,
+        priceTTC: i.product.priceTTC,
+        priceHT: i.product.priceHT,
+        image: i.product.image,
+        quantity: i.qty,
+      })),
+      clientMode === "b2b" ? customClientName || "Client Entreprise" : "Client Comptoir",
+      customClientIce
+    );
+    setPosCart([]);
+    setNotification({
+      type: "info",
+      text: `Ticket mis en attente (${held.items.length} articles · ${formatMAD(held.totalTTC)}).`,
+    });
+  };
+
+  // Resume a held ticket
+  const handleResumeTicket = (id: string) => {
+    const resumed = resumeTicket(id);
+    if (resumed) {
+      const items = resumed.items
+        .map((it) => {
+          const p = products.find((prod) => prod.id === it.productId);
+          return p ? { product: p, qty: it.quantity } : null;
+        })
+        .filter(Boolean) as PosCartItem[];
+      setPosCart(items);
+      setHeldTicketsDrawerOpen(false);
+      setNotification({
+        type: "ok",
+        text: `Ticket repris en caisse (${items.length} articles).`,
+      });
+    }
+  };
+
+  // POS Checkout Handler (supports split payments)
   const handlePosCheckout = () => {
     if (posCart.length === 0) {
       setPosErrorMsg("Le ticket caisse est vide.");
@@ -567,22 +703,46 @@ export function UnifiedEnterpriseSuite({
       }
     }
 
-    const tenderedVal =
-      paymentMethod === "Espèces"
-        ? parseFloat(cashTendered) || posTotals.totalTTC
-        : posTotals.totalTTC;
+    let splitDetails: SplitPaymentDetail[] | undefined = undefined;
+    let tenderedVal = posTotals.totalTTC;
 
-    if (paymentMethod === "Espèces" && tenderedVal < posTotals.totalTTC) {
-      setPosErrorMsg(
-        `Montant reçu insuffisant (${formatMAD(tenderedVal)} vs ${formatMAD(posTotals.totalTTC)} TTC).`
-      );
-      return;
+    if (isSplitMode) {
+      const cCash = parseFloat(splitCash) || 0;
+      const cCard = parseFloat(splitCard) || 0;
+      const cCheck = parseFloat(splitCheck) || 0;
+      const allocatedTotal = roundMAD(cCash + cCard + cCheck);
+
+      if (Math.abs(allocatedTotal - posTotals.totalTTC) > 0.01) {
+        setPosErrorMsg(
+          `Total alloué (${formatMAD(allocatedTotal)}) ne correspond pas au total du ticket (${formatMAD(posTotals.totalTTC)}). Différence: ${formatMAD(roundMAD(allocatedTotal - posTotals.totalTTC))}`
+        );
+        return;
+      }
+
+      splitDetails = [];
+      if (cCash > 0) splitDetails.push({ method: "Espèces", amount: cCash });
+      if (cCard > 0) splitDetails.push({ method: "Carte TPE", amount: cCard });
+      if (cCheck > 0) splitDetails.push({ method: "Chèque", amount: cCheck });
+      tenderedVal = allocatedTotal;
+    } else {
+      tenderedVal =
+        paymentMethod === "Espèces"
+          ? parseFloat(cashTendered) || posTotals.totalTTC
+          : posTotals.totalTTC;
+
+      if (paymentMethod === "Espèces" && tenderedVal < posTotals.totalTTC) {
+        setPosErrorMsg(
+          `Montant reçu insuffisant (${formatMAD(tenderedVal)} vs ${formatMAD(posTotals.totalTTC)} TTC).`
+        );
+        return;
+      }
     }
 
     const res = completePosSale({
       clientName,
       clientIce,
-      paymentMethod,
+      paymentMethod: isSplitMode ? "Mixte / Split" : paymentMethod,
+      splitPayments: splitDetails,
       amountTendered: tenderedVal,
       items: posCart,
     });
@@ -595,6 +755,10 @@ export function UnifiedEnterpriseSuite({
     setPosErrorMsg("");
     setPosCart([]);
     setCashTendered("");
+    setSplitCash("");
+    setSplitCard("");
+    setSplitCheck("");
+    setIsSplitMode(false);
     setReceiptModal(res.sale);
     setNotification({
       type: "ok",
@@ -629,9 +793,9 @@ export function UnifiedEnterpriseSuite({
     setPreviewDoc(created);
   };
 
-  // Sage CSV Download Handler
+  // Sage CSV Download Handler (combines B2B documents & POS counter sales)
   const handleDownloadSageCsv = () => {
-    const csv = buildSage100Csv(documents);
+    const csv = buildSage100Csv(documents, posSales);
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -647,6 +811,53 @@ export function UnifiedEnterpriseSuite({
 
   return (
     <div className="min-h-screen bg-slate-50/50 pb-16">
+      {/* ============================================================ */}
+      {/* 0. MANAGEMENT V2 DARK SLATE COMMAND & SHIFT BAR */}
+      {/* ============================================================ */}
+      <div className="border-b border-slate-800 bg-slate-950 text-white no-print">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            <span className="flex h-2.5 w-2.5 relative">
+              <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${activeShift ? "bg-emerald-400" : "bg-amber-400"} opacity-75`} />
+              <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${activeShift ? "bg-emerald-500" : "bg-amber-500"}`} />
+            </span>
+            <div className="text-xs">
+              <span className="font-semibold text-slate-400">Management &gt; </span>
+              <span className="font-bold text-white uppercase tracking-wider">{activeTab}</span>
+            </div>
+            {activeShift ? (
+              <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-emerald-950/80 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300 border border-emerald-800/60 font-mono">
+                Caisse Active : {activeShift.cashierName} · Fond : {formatMAD(activeShift.openingCash)}
+              </span>
+            ) : (
+              <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-amber-950/80 px-2.5 py-0.5 text-[11px] font-medium text-amber-300 border border-amber-800/60">
+                Session Fermée
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShiftModalOpen(true)}
+              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-bold transition-colors cursor-pointer ${
+                activeShift
+                  ? "bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700"
+                  : "bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs"
+              }`}
+            >
+              <Banknote className="w-3.5 h-3.5" />
+              <span>{activeShift ? "Rapport Z / Clôture" : "Ouvrir Session Caisse"}</span>
+            </button>
+            <Link
+              href="/"
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-800 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800 hover:text-white"
+            >
+              <span>Site Web</span>
+            </Link>
+          </div>
+        </div>
+      </div>
+
       {/* ============================================================ */}
       {/* 1. TOP EXECUTIVE RIBBON & UNIFIED OPERATIONAL STATUS */}
       {/* ============================================================ */}
@@ -786,37 +997,50 @@ export function UnifiedEnterpriseSuite({
               {
                 id: "pos" as SuiteTab,
                 label: "Caisse POS",
+                shortcut: "F1",
                 icon: CreditCard,
                 badge: posCart.length > 0 ? `${posCart.reduce((a, b) => a + b.qty, 0)}` : undefined,
               },
               {
                 id: "orders" as SuiteTab,
                 label: "Commandes Web",
+                shortcut: "F2",
                 icon: ShoppingBag,
                 badge: activeWebOrdersCount > 0 ? `${activeWebOrdersCount}` : undefined,
               },
               {
                 id: "pipeline" as SuiteTab,
                 label: "Pipeline B2B",
+                shortcut: "F3",
                 icon: FileText,
                 badge: `${documents.length}`,
               },
               {
                 id: "stock" as SuiteTab,
                 label: "Stock & Inventaire",
+                shortcut: "F4",
                 icon: Package,
                 badge: stockStats.lowCount > 0 ? `! ${stockStats.lowCount}` : undefined,
               },
               {
                 id: "clients" as SuiteTab,
-                label: "Clients & ICE",
+                label: "Clients & Comptes",
+                shortcut: "F5",
                 icon: Users,
                 badge: `${DEMO_B2B_CLIENTS.length}`,
               },
               {
                 id: "sage" as SuiteTab,
                 label: "Sage 100",
+                shortcut: "F6",
                 icon: FileSpreadsheet,
+              },
+              {
+                id: "shift" as SuiteTab,
+                label: "Session & Clôture Z",
+                shortcut: "F7",
+                icon: Banknote,
+                badge: activeShift ? "Ouverte" : "Fermée",
               },
             ].map((tab) => {
               const Icon = tab.icon;
@@ -834,6 +1058,9 @@ export function UnifiedEnterpriseSuite({
                 >
                   <Icon className="w-4 h-4 shrink-0" />
                   <span>{tab.label}</span>
+                  <span className={`hidden md:inline text-[10px] px-1 py-0.2 rounded font-mono ${active ? "bg-white/20 text-white" : "bg-panel text-body"}`}>
+                    {tab.shortcut}
+                  </span>
                   {tab.badge ? (
                     <span
                       className={`inline-flex items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
@@ -929,6 +1156,35 @@ export function UnifiedEnterpriseSuite({
                   mobilePosView === "catalog" ? "block" : "hidden lg:block"
                 }`}
               >
+                {/* Barcode Gun Simulator & Held Tickets Bar */}
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <form onSubmit={handleBarcodeSubmit} className="flex-1 flex gap-2">
+                    <input
+                      type="text"
+                      value={barcodeInput}
+                      onChange={(e) => setBarcodeInput(e.target.value)}
+                      placeholder="📷 Scanner code-barres / Entrer SKU (Entrée pour valider)..."
+                      className="w-full min-h-[44px] rounded-xl border border-line bg-white px-3.5 text-xs font-mono text-ink placeholder:font-sans placeholder:text-body focus:border-brand focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="min-h-[44px] px-4 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 shrink-0 cursor-pointer"
+                    >
+                      Scanner
+                    </button>
+                  </form>
+                  {heldTickets.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setHeldTicketsDrawerOpen(true)}
+                      className="min-h-[44px] px-3.5 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-xs font-bold hover:bg-amber-100 shrink-0 flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 text-amber-700" />
+                      <span>En attente ({heldTickets.length})</span>
+                    </button>
+                  ) : null}
+                </div>
+
                 <div className="flex flex-col sm:flex-row gap-3">
                   <div className="relative flex-1">
                     <Search
@@ -1208,84 +1464,165 @@ export function UnifiedEnterpriseSuite({
                     </ul>
                   )}
 
-                  {/* Payment Method Selector */}
+                  {/* Payment Method Selector & Split Mode Toggle */}
                   <div className="space-y-2 pt-2 border-t border-line">
-                    <p className="text-xs font-bold text-ink">Mode de règlement</p>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {PAYMENT_OPTIONS.map((opt) => {
-                        const Icon = opt.icon;
-                        const active = paymentMethod === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => setPaymentMethod(opt.id)}
-                            className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold cursor-pointer transition-colors ${
-                              active
-                                ? "border-slate-900 bg-ink text-white"
-                                : "border-line bg-white text-body hover:bg-panel"
-                            }`}
-                          >
-                            <Icon className="w-3.5 h-3.5" />
-                            <span>{opt.label}</span>
-                          </button>
-                        );
-                      })}
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-bold text-ink">Mode de règlement</p>
+                      <button
+                        type="button"
+                        onClick={() => setIsSplitMode(!isSplitMode)}
+                        className={`text-[11px] font-bold px-2.5 py-1 rounded-full border transition-colors cursor-pointer ${
+                          isSplitMode
+                            ? "bg-slate-900 text-white border-slate-900"
+                            : "bg-panel text-body border-line hover:text-ink"
+                        }`}
+                      >
+                        {isSplitMode ? "✓ Paiement Mixte Actif" : "+ Paiement Mixte (Split)"}
+                      </button>
                     </div>
 
-                    {paymentMethod === "Espèces" ? (
-                      <div className="space-y-2 pt-1">
-                        <div className="grid grid-cols-2 gap-2">
+                    {!isSplitMode ? (
+                      <>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {PAYMENT_OPTIONS.map((opt) => {
+                            const Icon = opt.icon;
+                            const active = paymentMethod === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => setPaymentMethod(opt.id)}
+                                className={`min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold cursor-pointer transition-colors ${
+                                  active
+                                    ? "border-slate-900 bg-ink text-white"
+                                    : "border-line bg-white text-body hover:bg-panel"
+                                }`}
+                              >
+                                <Icon className="w-3.5 h-3.5" />
+                                <span>{opt.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {paymentMethod === "Espèces" ? (
+                          <div className="space-y-2 pt-1">
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label htmlFor="pos-cash-in" className="block text-[11px] font-semibold text-body mb-1">
+                                  Reçu (DH)
+                                </label>
+                                <input
+                                  id="pos-cash-in"
+                                  type="number"
+                                  min={0}
+                                  step="10"
+                                  value={cashTendered}
+                                  onChange={(e) => setCashTendered(e.target.value)}
+                                  placeholder={String(Math.ceil(posTotals.totalTTC))}
+                                  className="w-full min-h-[44px] rounded-xl border border-line bg-white px-3 text-sm text-ink placeholder:text-body tabular-nums"
+                                />
+                              </div>
+                              <div className="rounded-xl border border-line bg-panel px-3 py-2 flex flex-col justify-center">
+                                <span className="text-[11px] text-body">Monnaie</span>
+                                <span className="text-sm font-extrabold text-brand tabular-nums">
+                                  {formatMAD(changeDue)}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex gap-1.5 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setCashTendered(String(Math.ceil(posTotals.totalTTC)))
+                                }
+                                className="min-h-[40px] rounded-lg border border-line bg-white px-2.5 text-[11px] font-bold text-ink hover:bg-panel cursor-pointer"
+                              >
+                                Exact
+                              </button>
+                              {[100, 200, 500, 1000].map((v) => (
+                                <button
+                                  key={v}
+                                  type="button"
+                                  onClick={() => {
+                                    const roundedTarget =
+                                      Math.ceil(posTotals.totalTTC / v) * v;
+                                    setCashTendered(String(roundedTarget || v));
+                                  }}
+                                  className="min-h-[40px] rounded-lg border border-line bg-white px-2.5 text-[11px] font-bold text-body hover:bg-panel cursor-pointer"
+                                >
+                                  {v} DH
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ) : null}
+                      </>
+                    ) : (
+                      /* Split Mode Inputs */
+                      <div className="space-y-2.5 rounded-xl border border-line bg-panel p-3">
+                        <div className="flex justify-between items-center text-xs">
+                          <span className="font-semibold text-body">Ventilation des règlements :</span>
+                          <span className="font-mono font-bold text-ink">Ticket : {formatMAD(posTotals.totalTTC)}</span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2">
                           <div>
-                            <label htmlFor="pos-cash-in" className="block text-[11px] font-semibold text-body mb-1">
-                              Reçu (DH)
-                            </label>
+                            <label className="block text-[10px] font-bold uppercase text-body mb-1">Espèces (DH)</label>
                             <input
-                              id="pos-cash-in"
                               type="number"
-                              min={0}
-                              step="10"
-                              value={cashTendered}
-                              onChange={(e) => setCashTendered(e.target.value)}
-                              placeholder={String(Math.ceil(posTotals.totalTTC))}
-                              className="w-full min-h-[44px] rounded-xl border border-line bg-white px-3 text-sm text-ink placeholder:text-body tabular-nums"
+                              min="0"
+                              step="0.5"
+                              value={splitCash}
+                              onChange={(e) => setSplitCash(e.target.value)}
+                              placeholder="0.00"
+                              className="w-full rounded-lg border border-line bg-white px-2 py-1.5 text-xs font-mono font-bold text-ink"
                             />
                           </div>
-                          <div className="rounded-xl border border-line bg-panel px-3 py-2 flex flex-col justify-center">
-                            <span className="text-[11px] text-body">Monnaie</span>
-                            <span className="text-sm font-extrabold text-brand tabular-nums">
-                              {formatMAD(changeDue)}
-                            </span>
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase text-body mb-1">Carte TPE (DH)</label>
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.5"
+                              value={splitCard}
+                              onChange={(e) => setSplitCard(e.target.value)}
+                              placeholder="0.00"
+                              className="w-full rounded-lg border border-line bg-white px-2 py-1.5 text-xs font-mono font-bold text-ink"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase text-body mb-1">Chèque (DH)</label>
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.5"
+                              value={splitCheck}
+                              onChange={(e) => setSplitCheck(e.target.value)}
+                              placeholder="0.00"
+                              className="w-full rounded-lg border border-line bg-white px-2 py-1.5 text-xs font-mono font-bold text-ink"
+                            />
                           </div>
                         </div>
 
-                        <div className="flex gap-1.5 flex-wrap">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCashTendered(String(Math.ceil(posTotals.totalTTC)))
-                            }
-                            className="min-h-[40px] rounded-lg border border-line bg-white px-2.5 text-[11px] font-bold text-ink hover:bg-panel cursor-pointer"
-                          >
-                            Exact
-                          </button>
-                          {[100, 200, 500, 1000].map((v) => (
-                            <button
-                              key={v}
-                              type="button"
-                              onClick={() => {
-                                const roundedTarget =
-                                  Math.ceil(posTotals.totalTTC / v) * v;
-                                setCashTendered(String(roundedTarget || v));
-                              }}
-                              className="min-h-[40px] rounded-lg border border-line bg-white px-2.5 text-[11px] font-bold text-body hover:bg-panel cursor-pointer"
-                            >
-                              {v} DH
-                            </button>
-                          ))}
-                        </div>
+                        {/* Split allocation balance indicator */}
+                        {(() => {
+                          const cCash = parseFloat(splitCash) || 0;
+                          const cCard = parseFloat(splitCard) || 0;
+                          const cCheck = parseFloat(splitCheck) || 0;
+                          const sum = roundMAD(cCash + cCard + cCheck);
+                          const remaining = roundMAD(posTotals.totalTTC - sum);
+                          return (
+                            <div className="flex items-center justify-between text-[11px] pt-1 border-t border-line">
+                              <span className="text-body">Alloué : <strong>{formatMAD(sum)}</strong></span>
+                              <span className={`font-bold ${Math.abs(remaining) < 0.01 ? "text-emerald-700" : "text-amber-700"}`}>
+                                {Math.abs(remaining) < 0.01 ? "✓ Total complet" : `Reste : ${formatMAD(remaining)}`}
+                              </span>
+                            </div>
+                          );
+                        })()}
                       </div>
-                    ) : null}
+                    )}
                   </div>
 
                   {/* Totals Box */}
@@ -1315,16 +1652,27 @@ export function UnifiedEnterpriseSuite({
                     <span>Encaisser &amp; Imprimer Ticket 80mm</span>
                   </button>
 
-                  {/* CROSS-MODULE BRIDGE: Transfer POS cart to B2B Devis */}
-                  <button
-                    type="button"
-                    onClick={transferPosCartToDevis}
-                    disabled={posCart.length === 0}
-                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-panel hover:bg-white text-xs font-bold text-ink transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <FileText className="w-4 h-4 text-brand" />
-                    <span>Transférer le panier en Devis B2B</span>
-                  </button>
+                  {/* CROSS-MODULE BRIDGES: Hold ticket & Transfer to B2B Devis */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={handleHoldTicket}
+                      disabled={posCart.length === 0}
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-line bg-white hover:bg-panel text-xs font-bold text-ink cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 text-amber-700" />
+                      <span>Mettre en attente</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={transferPosCartToDevis}
+                      disabled={posCart.length === 0}
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-line bg-panel hover:bg-white text-xs font-bold text-ink cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-brand" />
+                      <span>Transférer en Devis</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* Recent POS Sales Drawer */}
@@ -1590,11 +1938,20 @@ export function UnifiedEnterpriseSuite({
 
                 <button
                   type="button"
+                  onClick={() => setMultiLineQuoteOpen(true)}
+                  className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 text-xs font-bold text-white hover:bg-emerald-600 cursor-pointer shadow-xs"
+                >
+                  <Sparkles className="w-4 h-4 text-emerald-300" />
+                  <span>Devis Multi-Lignes V2</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => setNewDevisOpen((v) => !v)}
                   className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-ink px-4 text-xs font-bold text-white hover:bg-black cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Nouveau devis</span>
+                  <span>Devis Rapide</span>
                 </button>
               </div>
             </div>
@@ -1887,6 +2244,18 @@ export function UnifiedEnterpriseSuite({
                   </option>
                 ))}
               </select>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedStockProduct(null);
+                  setStockAdjModalOpen(true);
+                }}
+                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-bold text-white hover:bg-slate-800 cursor-pointer shadow-xs shrink-0"
+              >
+                <Package className="w-4 h-4 text-emerald-400" />
+                <span>Inventaire &amp; Régularisation</span>
+              </button>
             </div>
 
             {/* Stock Table */}
@@ -1966,16 +2335,27 @@ export function UnifiedEnterpriseSuite({
                             {formatMAD(lineValHT)}
                           </td>
                           <td className="py-2.5 px-4 text-right">
-                            {/* CROSS-MODULE BRIDGE: Add 1 unit directly to POS cart */}
-                            <button
-                              type="button"
-                              disabled={liveStock <= 0}
-                              onClick={() => addItemToPos(prod)}
-                              className="min-h-[38px] inline-flex items-center gap-1 rounded-lg bg-ink px-3 text-xs font-bold text-white hover:bg-black transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                              <span>+ Caisse POS</span>
-                            </button>
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedStockProduct(prod);
+                                  setStockAdjModalOpen(true);
+                                }}
+                                className="min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-line bg-white hover:bg-panel px-2.5 text-[11px] font-bold text-body hover:text-ink cursor-pointer"
+                              >
+                                <span>Ajuster</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={liveStock <= 0}
+                                onClick={() => addItemToPos(prod)}
+                                className="min-h-[36px] inline-flex items-center gap-1 rounded-lg bg-ink px-3 text-xs font-bold text-white hover:bg-black transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                <span>+ Caisse</span>
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -2170,6 +2550,165 @@ export function UnifiedEnterpriseSuite({
                 </tfoot>
               </table>
             </div>
+          </div>
+        ) : null}
+
+        {/* ========================================== */}
+        {/* MODULE 7: SESSION DE CAISSE & CLÔTURE Z   */}
+        {/* ========================================== */}
+        {activeTab === "shift" ? (
+          <div className="space-y-6 no-print">
+            <div className="rounded-2xl border border-line bg-white p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className={`flex h-3 w-3 rounded-full ${activeShift ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`} />
+                  <h2 className="text-lg font-extrabold text-ink">
+                    Session de Caisse &amp; Rapport Z Journalier
+                  </h2>
+                </div>
+                <p className="text-xs text-body mt-1">
+                  Gestion des fonds de caisse, comptage des espèces, détection des écarts et édition du rapport fiscal Z.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                {activeShift ? (
+                  <button
+                    type="button"
+                    onClick={() => setShiftModalOpen(true)}
+                    className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 text-xs font-bold text-white hover:bg-slate-800 transition-colors cursor-pointer shadow-xs"
+                  >
+                    <Banknote className="w-4 h-4 text-emerald-400" />
+                    <span>Clôturer la session &amp; Émettre Rapport Z</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShiftModalOpen(true)}
+                    className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 text-xs font-bold text-white hover:bg-emerald-500 transition-colors cursor-pointer shadow-xs"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Ouvrir une nouvelle session</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Active Shift Dashboard or No Shift Banner */}
+            {activeShift ? (
+              <div className="space-y-6">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                  <div className="rounded-xl border border-line bg-white p-4 shadow-xs">
+                    <span className="text-xs font-semibold text-body">Caissier</span>
+                    <p className="text-sm font-bold text-ink mt-1 truncate">{activeShift.cashierName}</p>
+                    <p className="text-[10px] text-body">Responsable caisse</p>
+                  </div>
+                  <div className="rounded-xl border border-line bg-white p-4 shadow-xs">
+                    <span className="text-xs font-semibold text-body">Fond Initial</span>
+                    <p className="text-sm font-bold font-mono text-ink mt-1">{formatMAD(activeShift.openingCash)}</p>
+                    <p className="text-[10px] text-body">Monnaie au démarrage</p>
+                  </div>
+                  <div className="rounded-xl border border-line bg-white p-4 shadow-xs">
+                    <span className="text-xs font-semibold text-body">Ventes Espèces</span>
+                    <p className="text-sm font-bold font-mono text-emerald-700 mt-1">{formatMAD(activeShift.totalCashSales)}</p>
+                    <p className="text-[10px] text-body">Total liquide perçu</p>
+                  </div>
+                  <div className="rounded-xl border border-line bg-white p-4 shadow-xs">
+                    <span className="text-xs font-semibold text-body">Ventes TPE / CB</span>
+                    <p className="text-sm font-bold font-mono text-sky-700 mt-1">{formatMAD(activeShift.totalCardSales)}</p>
+                    <p className="text-[10px] text-body">Télécollecte bancaire</p>
+                  </div>
+                  <div className="rounded-xl border border-line bg-white p-4 shadow-xs">
+                    <span className="text-xs font-semibold text-body">Chèques</span>
+                    <p className="text-sm font-bold font-mono text-indigo-700 mt-1">{formatMAD(activeShift.totalCheckSales)}</p>
+                    <p className="text-[10px] text-body">En portefeuille</p>
+                  </div>
+                  <div className="rounded-xl border border-line bg-slate-900 text-white p-4 shadow-xs">
+                    <span className="text-xs font-semibold text-slate-400">Total Encaissé</span>
+                    <p className="text-sm font-bold font-mono text-emerald-400 mt-1">{formatMAD(activeShift.totalSalesTTC)}</p>
+                    <p className="text-[10px] text-slate-400">{activeShift.ticketCount} ticket(s)</p>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-line bg-white p-6 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
+                  <div>
+                    <span className="text-xs font-bold text-body uppercase tracking-wider">Espèces Théoriques en Tiroir</span>
+                    <p className="text-2xl font-extrabold font-mono text-slate-900 mt-0.5">
+                      {formatMAD(roundMAD(activeShift.openingCash + activeShift.totalCashSales))}
+                    </p>
+                    <p className="text-xs text-body mt-1">
+                      Calcul automatique : Fond de caisse initial ({formatMAD(activeShift.openingCash)}) + Total des encaissements espèces ({formatMAD(activeShift.totalCashSales)}).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShiftModalOpen(true)}
+                    className="min-h-[44px] px-6 rounded-xl bg-emerald-600 text-white font-bold text-xs hover:bg-emerald-500 shadow-sm cursor-pointer shrink-0"
+                  >
+                    Vérifier et Clôturer (Z)
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-dashed border-line bg-panel/50 p-12 text-center space-y-3">
+                <Banknote className="h-10 w-10 text-body mx-auto" />
+                <h3 className="text-sm font-bold text-ink">La caisse est actuellement fermée</h3>
+                <p className="text-xs text-body max-w-md mx-auto">
+                  Pour commencer à éditer des tickets et enregistrer les ventes au comptoir, veuillez ouvrir une nouvelle session de caisse avec le fond initial.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShiftModalOpen(true)}
+                  className="min-h-[44px] px-6 rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 shadow-sm cursor-pointer inline-flex items-center gap-2"
+                >
+                  <Plus className="w-4 h-4 text-emerald-400" />
+                  <span>Démarrer une session</span>
+                </button>
+              </div>
+            )}
+
+            {/* Shift History Table */}
+            {shiftHistory.length > 0 ? (
+              <div className="space-y-3">
+                <h3 className="text-xs font-bold text-body uppercase tracking-wider">
+                  Historique des rapports Z clôturés ({shiftHistory.length})
+                </h3>
+                <div className="rounded-2xl border border-line bg-white overflow-hidden shadow-xs">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-line bg-panel text-body font-bold">
+                        <th className="py-3 px-4">Session</th>
+                        <th className="py-3 px-4">Caissier</th>
+                        <th className="py-3 px-4">Ouverture</th>
+                        <th className="py-3 px-4">Clôture</th>
+                        <th className="py-3 px-4 text-right">Fond initial</th>
+                        <th className="py-3 px-4 text-right">CA TTC</th>
+                        <th className="py-3 px-4 text-right">Espèces réelles</th>
+                        <th className="py-3 px-4 text-right">Écart</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                      {shiftHistory.map((s) => (
+                        <tr key={s.id} className="hover:bg-slate-50/70">
+                          <td className="py-2.5 px-4 font-mono font-bold text-ink">{s.id}</td>
+                          <td className="py-2.5 px-4 font-semibold text-ink">{s.cashierName}</td>
+                          <td className="py-2.5 px-4 text-body">{new Date(s.openedAt).toLocaleTimeString("fr-MA")}</td>
+                          <td className="py-2.5 px-4 text-body">{s.closedAt ? new Date(s.closedAt).toLocaleTimeString("fr-MA") : "—"}</td>
+                          <td className="py-2.5 px-4 text-right font-mono">{formatMAD(s.openingCash)}</td>
+                          <td className="py-2.5 px-4 text-right font-mono font-bold text-ink">{formatMAD(s.totalSalesTTC)}</td>
+                          <td className="py-2.5 px-4 text-right font-mono">{formatMAD(s.closingCashActual ?? 0)}</td>
+                          <td className="py-2.5 px-4 text-right font-mono font-bold">
+                            <span className={s.cashDifference === 0 ? "text-emerald-700" : "text-amber-600"}>
+                              {formatMAD(s.cashDifference ?? 0)}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </main>
@@ -2608,6 +3147,130 @@ export function UnifiedEnterpriseSuite({
           </div>
         </div>
       ) : null}
+
+      {/* HELD TICKETS DRAWER */}
+      {heldTicketsDrawerOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Tickets en attente"
+        >
+          <div className="fixed inset-0" onClick={() => setHeldTicketsDrawerOpen(false)} />
+          <div className="relative z-10 w-full max-w-md h-full bg-white border-l border-line shadow-2xl flex flex-col">
+            <div className="flex items-center justify-between p-4 border-b border-line bg-panel">
+              <div className="flex items-center gap-2">
+                <FileText className="w-5 h-5 text-amber-600" />
+                <div>
+                  <h3 className="text-sm font-bold text-ink">Tickets en Attente</h3>
+                  <p className="text-[11px] text-body">{heldTickets.length} ticket(s) sauvegardé(s)</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHeldTicketsDrawerOpen(false)}
+                className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-full hover:bg-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              {heldTickets.length === 0 ? (
+                <div className="py-12 text-center text-xs text-body">
+                  Aucun ticket en attente pour le moment.
+                </div>
+              ) : (
+                heldTickets.map((ticket) => (
+                  <div
+                    key={ticket.id}
+                    className="rounded-xl border border-line p-3.5 space-y-2 hover:border-amber-400 transition-colors bg-white shadow-xs"
+                  >
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <p className="font-extrabold text-sm text-ink">{ticket.clientName || "Client Comptoir"}</p>
+                        <p className="text-[11px] text-body">
+                          {new Date(ticket.createdAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} · {ticket.items.reduce((s, it) => s + it.quantity, 0)} article(s)
+                        </p>
+                      </div>
+                      <span className="font-extrabold text-sm text-amber-700 tabular-nums">
+                        {formatMAD(ticket.totalTTC)}
+                      </span>
+                    </div>
+
+                    <div className="text-xs text-body border-t border-line pt-1.5 space-y-1">
+                      {ticket.items.map((it, idx) => (
+                        <div key={idx} className="flex justify-between text-[11px]">
+                          <span className="truncate pr-2">{it.name} x{it.quantity}</span>
+                          <span className="tabular-nums font-semibold">{formatMAD(it.priceTTC * it.quantity)}</span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => handleResumeTicket(ticket.id)}
+                        className="flex-1 min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-600 text-xs font-bold text-white hover:bg-amber-700 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Reprendre le ticket</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteHeldTicket(ticket.id)}
+                        className="min-h-[36px] px-3 inline-flex items-center justify-center rounded-lg border border-line bg-white text-xs font-medium text-red-600 hover:bg-red-50 cursor-pointer"
+                        title="Supprimer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* V2 MODALS */}
+      <ShiftZModal
+        isOpen={shiftModalOpen}
+        onClose={() => setShiftModalOpen(false)}
+        activeShift={activeShift}
+        shiftHistory={shiftHistory}
+        onOpenShift={openRegisterShift}
+        onCloseShift={closeRegisterShift}
+      />
+
+      <MultiLineQuoteModal
+        isOpen={multiLineQuoteOpen}
+        onClose={() => setMultiLineQuoteOpen(false)}
+        products={products}
+        clients={DEMO_B2B_CLIENTS}
+        onCreateDevis={(params) => {
+          const doc = createDevis({ ...params, isDemoFixture: false });
+          setPreviewDoc(doc);
+          setNotification({
+            type: "ok",
+            text: `Devis multi-lignes créé (${doc.number}) avec succès.`,
+          });
+          return doc;
+        }}
+      />
+
+      <StockAdjustmentModal
+        isOpen={stockAdjModalOpen}
+        onClose={() => {
+          setStockAdjModalOpen(false);
+          setSelectedStockProduct(null);
+        }}
+        products={products}
+        getStock={getStock}
+        stockAdjustments={stockAdjustments}
+        onAdjustStock={adjustStock}
+        initialProduct={selectedStockProduct}
+      />
     </div>
   );
 }

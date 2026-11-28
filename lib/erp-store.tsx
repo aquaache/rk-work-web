@@ -13,9 +13,13 @@ import type {
   CartItem,
   DocumentLine,
   ErpDocument,
+  HeldTicketRecord,
   PaymentMethod,
   PosSaleRecord,
   ProductRecord,
+  RegisterShift,
+  SplitPaymentDetail,
+  StockAdjustmentRecord,
   TaxDisplayMode,
   WebOrderItem,
   WebOrderRecord,
@@ -81,6 +85,10 @@ interface PersistedState {
   documents: ErpDocument[];
   posSales: PosSaleRecord[];
   webOrders: WebOrderRecord[];
+  activeShift: RegisterShift | null;
+  shiftHistory: RegisterShift[];
+  stockAdjustments: StockAdjustmentRecord[];
+  heldTickets: HeldTicketRecord[];
   seqCounter: number;
 }
 
@@ -321,14 +329,33 @@ function buildInitialSeedState(products: ProductRecord[]): PersistedState {
     },
   ];
 
+  const initialShift: RegisterShift = {
+    id: "shift-seed-today",
+    openedAt: new Date(Date.now() - 3600 * 4 * 1000).toISOString(),
+    cashierName: "Karim (Caisse Comptoir)",
+    openingCash: 500,
+    totalCashSales: tPos.totalTTC,
+    totalCardSales: 0,
+    totalCheckSales: 0,
+    totalCreditSales: 0,
+    totalSalesTTC: tPos.totalTTC,
+    ticketCount: 1,
+    status: "OPEN",
+    notes: "Fond de caisse 500 DH initialisé.",
+  };
+
   return {
-    version: 2,
+    version: 3,
     taxMode: "TTC",
     cart: [],
     stockMap,
     documents,
     posSales,
     webOrders,
+    activeShift: initialShift,
+    shiftHistory: [],
+    stockAdjustments: [],
+    heldTickets: [],
     seqCounter: 52,
   };
 }
@@ -352,10 +379,21 @@ interface ErpContextValue {
   documents: ErpDocument[];
   posSales: PosSaleRecord[];
   webOrders: WebOrderRecord[];
+  activeShift: RegisterShift | null;
+  shiftHistory: RegisterShift[];
+  openRegisterShift: (cashierName: string, openingCash: number) => RegisterShift;
+  closeRegisterShift: (actualCash: number, notes?: string) => RegisterShift;
+  heldTickets: HeldTicketRecord[];
+  holdTicket: (items: CartItem[], clientName?: string, clientIce?: string, notes?: string) => HeldTicketRecord;
+  resumeTicket: (id: string) => HeldTicketRecord | null;
+  deleteHeldTicket: (id: string) => void;
+  stockAdjustments: StockAdjustmentRecord[];
+  adjustStock: (sku: string, actualStock: number, reason: string, user?: string) => { ok: boolean; error?: string };
   completePosSale: (params: {
     clientName: string;
     clientIce: string;
     paymentMethod: PaymentMethod;
+    splitPayments?: SplitPaymentDetail[];
     amountTendered: number;
     items: { product: ProductRecord; qty: number }[];
   }) => { ok: true; sale: PosSaleRecord } | { ok: false; error: string };
@@ -538,11 +576,145 @@ export function ErpProvider({
     [state.stockMap]
   );
 
+  const openRegisterShift = useCallback(
+    (cashierName: string, openingCash: number): RegisterShift => {
+      const now = new Date().toISOString();
+      const newShift: RegisterShift = {
+        id: `shift-${Date.now()}`,
+        openedAt: now,
+        cashierName: cashierName.trim() || "Caissier",
+        openingCash: roundMAD(Math.max(0, openingCash)),
+        totalCashSales: 0,
+        totalCardSales: 0,
+        totalCheckSales: 0,
+        totalCreditSales: 0,
+        totalSalesTTC: 0,
+        ticketCount: 0,
+        status: "OPEN",
+      };
+      commitState((prev) => ({
+        ...prev,
+        activeShift: newShift,
+      }));
+      return newShift;
+    },
+    [commitState]
+  );
+
+  const closeRegisterShift = useCallback(
+    (actualCash: number, notes?: string): RegisterShift => {
+      const current = state.activeShift;
+      if (!current) throw new Error("Aucune session de caisse active à clôturer.");
+      const now = new Date().toISOString();
+      const expectedCash = roundMAD(current.openingCash + current.totalCashSales);
+      const counted = roundMAD(actualCash);
+      const diff = roundMAD(counted - expectedCash);
+
+      const closedShift: RegisterShift = {
+        ...current,
+        closedAt: now,
+        status: "CLOSED",
+        closingCashExpected: expectedCash,
+        closingCashActual: counted,
+        cashDifference: diff,
+        notes: notes?.trim() || undefined,
+      };
+
+      commitState((prev) => ({
+        ...prev,
+        activeShift: null,
+        shiftHistory: [closedShift, ...(prev.shiftHistory || [])],
+      }));
+
+      return closedShift;
+    },
+    [state.activeShift, commitState]
+  );
+
+  const holdTicket = useCallback(
+    (items: CartItem[], clientName?: string, clientIce?: string, notes?: string): HeldTicketRecord => {
+      const held: HeldTicketRecord = {
+        id: `held-${Date.now()}`,
+        createdAt: new Date().toISOString(),
+        clientName: clientName?.trim() || "Client en attente",
+        clientIce: clientIce?.trim() || "",
+        items: [...items],
+        totalTTC: roundMAD(items.reduce((acc, i) => acc + i.priceTTC * i.quantity, 0)),
+        notes,
+      };
+      commitState((prev) => ({
+        ...prev,
+        heldTickets: [held, ...(prev.heldTickets || [])],
+      }));
+      return held;
+    },
+    [commitState]
+  );
+
+  const resumeTicket = useCallback(
+    (id: string): HeldTicketRecord | null => {
+      const found = state.heldTickets?.find((t) => t.id === id) || null;
+      if (found) {
+        commitState((prev) => ({
+          ...prev,
+          heldTickets: (prev.heldTickets || []).filter((t) => t.id !== id),
+        }));
+      }
+      return found;
+    },
+    [state.heldTickets, commitState]
+  );
+
+  const deleteHeldTicket = useCallback(
+    (id: string) => {
+      commitState((prev) => ({
+        ...prev,
+        heldTickets: (prev.heldTickets || []).filter((t) => t.id !== id),
+      }));
+    },
+    [commitState]
+  );
+
+  const adjustStock = useCallback(
+    (sku: string, actualStock: number, reason: string, user = "Responsable Stock"): { ok: boolean; error?: string } => {
+      const product = products.find((p) => p.sku.toLowerCase() === sku.toLowerCase());
+      if (!product) return { ok: false, error: `SKU inconnu : ${sku}` };
+      const current = state.stockMap[product.id] ?? 0;
+      const target = Math.max(0, Math.floor(actualStock));
+      const delta = target - current;
+
+      const record: StockAdjustmentRecord = {
+        id: `adj-${Date.now()}`,
+        date: new Date().toISOString(),
+        sku: product.sku,
+        name: product.name,
+        previousStock: current,
+        actualStock: target,
+        delta,
+        reason: reason.trim() || "Inventaire physique",
+        adjustedBy: user,
+      };
+
+      commitState((prev) => ({
+        ...prev,
+        stockMap: {
+          ...prev.stockMap,
+          [product.id]: target,
+        },
+        stockAdjustments: [record, ...(prev.stockAdjustments || [])],
+      }));
+
+      return { ok: true };
+    },
+    [products, state.stockMap, commitState]
+  );
+
   const completePosSale = useCallback(
     (params: {
       clientName: string;
       clientIce: string;
       paymentMethod: PaymentMethod;
+      splitPayments?: SplitPaymentDetail[];
       amountTendered: number;
       items: { product: ProductRecord; qty: number }[];
     }): { ok: true; sale: PosSaleRecord } | { ok: false; error: string } => {
@@ -563,10 +735,16 @@ export function ErpProvider({
       const totals = computeDocumentTotals(lines);
       const nextSeq = state.seqCounter + 1;
       const ticketNumber = `TKT-2026-${String(nextSeq).padStart(4, "0")}`;
-      const tendered =
-        params.paymentMethod === "Espèces"
-          ? Math.max(totals.totalTTC, params.amountTendered)
-          : totals.totalTTC;
+
+      const isSplit = Boolean(params.splitPayments && params.splitPayments.length > 0);
+      const effectiveMethod = isSplit ? "Mixte / Split" : params.paymentMethod;
+
+      let tendered = totals.totalTTC;
+      if (!isSplit && params.paymentMethod === "Espèces") {
+        tendered = Math.max(totals.totalTTC, params.amountTendered);
+      } else if (isSplit && params.splitPayments) {
+        tendered = params.splitPayments.reduce((acc, s) => acc + s.amount, 0);
+      }
 
       const sale: PosSaleRecord = {
         id: `pos-${Date.now()}`,
@@ -574,11 +752,13 @@ export function ErpProvider({
         createdAt: new Date().toISOString(),
         clientName: params.clientName.trim() || "Client Comptoir (AU COMPTANT)",
         clientIce: params.clientIce.trim(),
-        paymentMethod: params.paymentMethod,
+        paymentMethod: effectiveMethod,
+        splitPayments: isSplit ? params.splitPayments : undefined,
         amountTendered: roundMAD(tendered),
         changeDue: roundMAD(Math.max(0, tendered - totals.totalTTC)),
         lines,
         ...totals,
+        shiftId: state.activeShift?.id,
       };
 
       const linkedInvoice: ErpDocument | null = sale.clientIce
@@ -610,10 +790,45 @@ export function ErpProvider({
             (nextStock[item.product.id] ?? 0) - item.qty
           );
         }
+
+        // Update activeShift totals if open
+        let nextShift = prev.activeShift;
+        if (nextShift) {
+          let cashAdd = 0;
+          let cardAdd = 0;
+          let checkAdd = 0;
+          let otherAdd = 0;
+
+          if (isSplit && params.splitPayments) {
+            for (const sp of params.splitPayments) {
+              if (sp.method === "Espèces") cashAdd += sp.amount;
+              else if (sp.method === "Carte TPE") cardAdd += sp.amount;
+              else if (sp.method === "Chèque") checkAdd += sp.amount;
+              else otherAdd += sp.amount;
+            }
+          } else {
+            if (params.paymentMethod === "Espèces") cashAdd = totals.totalTTC;
+            else if (params.paymentMethod === "Carte TPE") cardAdd = totals.totalTTC;
+            else if (params.paymentMethod === "Chèque") checkAdd = totals.totalTTC;
+            else otherAdd = totals.totalTTC;
+          }
+
+          nextShift = {
+            ...nextShift,
+            totalCashSales: roundMAD(nextShift.totalCashSales + cashAdd),
+            totalCardSales: roundMAD(nextShift.totalCardSales + cardAdd),
+            totalCheckSales: roundMAD(nextShift.totalCheckSales + checkAdd),
+            totalCreditSales: roundMAD(nextShift.totalCreditSales + otherAdd),
+            totalSalesTTC: roundMAD(nextShift.totalSalesTTC + totals.totalTTC),
+            ticketCount: nextShift.ticketCount + 1,
+          };
+        }
+
         return {
           ...prev,
           stockMap: nextStock,
           posSales: [sale, ...prev.posSales],
+          activeShift: nextShift,
           documents: linkedInvoice
             ? [linkedInvoice, ...prev.documents]
             : prev.documents,
@@ -623,7 +838,7 @@ export function ErpProvider({
 
       return { ok: true, sale };
     },
-    [state.stockMap, state.seqCounter, commitState]
+    [state.stockMap, state.seqCounter, state.activeShift, commitState]
   );
 
   const createDevis = useCallback(
@@ -1170,6 +1385,16 @@ export function ErpProvider({
     documents: state.documents,
     posSales: state.posSales,
     webOrders: state.webOrders,
+    activeShift: state.activeShift ?? null,
+    shiftHistory: state.shiftHistory ?? [],
+    openRegisterShift,
+    closeRegisterShift,
+    heldTickets: state.heldTickets ?? [],
+    holdTicket,
+    resumeTicket,
+    deleteHeldTicket,
+    stockAdjustments: state.stockAdjustments ?? [],
+    adjustStock,
     completePosSale,
     createDevis,
     createWebOrder,

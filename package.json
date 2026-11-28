@@ -9,7 +9,7 @@
     "lint": "next lint",
     "pretypecheck": "node scripts/build-shell-catalog.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node tests/fiscal-and-erp.test.mjs && node tests/sage-and-fiscal-unit.test.mjs && node tests/web-orders-and-stock.test.mjs",
+    "test": "node tests/fiscal-and-erp.test.mjs && node tests/sage-and-fiscal-unit.test.mjs && node tests/web-orders-and-stock.test.mjs && node tests/v2-management-features.test.mjs",
     "start": "next start"
   },
   "dependencies": {

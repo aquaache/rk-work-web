@@ -80,7 +80,53 @@ export interface ScrapedPageRecord {
 
 export type TaxDisplayMode = "TTC" | "HT";
 
-export type PaymentMethod = "Espèces" | "Carte TPE" | "Chèque" | "Virement / Bon Admin";
+export type PaymentMethod = "Espèces" | "Carte TPE" | "Chèque" | "Virement / Bon Admin" | "Mixte / Split";
+
+export interface SplitPaymentDetail {
+  method: "Espèces" | "Carte TPE" | "Chèque" | "Virement / Bon Admin";
+  amount: number;
+}
+
+export interface RegisterShift {
+  id: string;
+  openedAt: string;
+  closedAt?: string;
+  cashierName: string;
+  openingCash: number;
+  closingCashExpected?: number;
+  closingCashActual?: number;
+  cashDifference?: number;
+  totalCashSales: number;
+  totalCardSales: number;
+  totalCheckSales: number;
+  totalCreditSales: number;
+  totalSalesTTC: number;
+  ticketCount: number;
+  status: "OPEN" | "CLOSED";
+  notes?: string;
+}
+
+export interface StockAdjustmentRecord {
+  id: string;
+  date: string;
+  sku: string;
+  name: string;
+  previousStock: number;
+  actualStock: number;
+  delta: number;
+  reason: string;
+  adjustedBy: string;
+}
+
+export interface HeldTicketRecord {
+  id: string;
+  createdAt: string;
+  clientName: string;
+  clientIce: string;
+  items: CartItem[];
+  totalTTC: number;
+  notes?: string;
+}
 
 export type DocStage = "DEVIS" | "BC" | "BL" | "FACTURE" | "AVOIR";
 
@@ -180,12 +226,14 @@ export interface PosSaleRecord {
   clientName: string;
   clientIce: string;
   paymentMethod: PaymentMethod;
+  splitPayments?: SplitPaymentDetail[];
   amountTendered: number;
   changeDue: number;
   lines: DocumentLine[];
   totalHT: number;
   totalTVA: number;
   totalTTC: number;
+  shiftId?: string;
 }
 
 export interface CartItem {
