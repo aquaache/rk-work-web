@@ -12,6 +12,7 @@ const NAV_ITEMS = [
   { href: "/boutique", label: "Produits" },
   { href: "/a-propos", label: "Le magasin" },
   { href: "/contact", label: "Contact" },
+  { href: "/erp", label: "Caisse & Gestion" },
 ] as const;
 
 const STAFF_ITEMS = [

@@ -20,10 +20,11 @@ const COLUMNS = [
     ],
   },
   {
-    title: "Équipe",
+    title: "Administration",
     links: [
-      { href: "/pos", label: "Caisse" },
-      { href: "/erp", label: "Gestion" },
+      { href: "/pos", label: "Caisse POS" },
+      { href: "/erp", label: "Gestion ERP" },
+      { href: "/admin", label: "Console RK WORK OS" },
     ],
   },
 ] as const;
