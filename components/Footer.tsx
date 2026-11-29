@@ -23,7 +23,7 @@ const COLUMNS = [
 
 export function Footer() {
   return (
-    <footer className="border-t border-line bg-white no-print">
+    <footer className="border-t border-white/70 bg-white/70 backdrop-blur-xl no-print">
       <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-3 lg:col-span-2">

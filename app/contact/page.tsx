@@ -4,6 +4,11 @@ import { ContactFormClient } from "@/components/ContactFormClient";
 
 export const metadata: Metadata = {
   title: "Contact",
+  description:
+    "Contactez RK Work à El Jadida par téléphone, WhatsApp ou e-mail pour un devis B2B, une commande ou un service après-vente.",
+  alternates: {
+    canonical: "/contact",
+  },
 };
 
 const link = "inline-flex min-h-[44px] items-center font-medium text-ink underline decoration-line hover:decoration-ink";

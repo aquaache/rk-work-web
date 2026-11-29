@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Search, SlidersHorizontal, X, ChevronLeft, ChevronRight } from "lucide-react";
 import type { BrandSummary, CategorySummary, ProductRecord } from "@/lib/types";
 import { ProductCard } from "@/components/ProductCard";
+import { useModalBehavior } from "@/lib/use-modal-behavior";
 
-const PAGE_SIZE = 24;
+const PAGE_SIZE = 16;
 
 const MAIN_CATEGORIES = [
   ["", "Tout"],
@@ -45,6 +46,21 @@ export function CatalogBrowser({
   const [sortBy, setSortBy] = useState<"default" | "price-asc" | "price-desc" | "discount">("default");
   const [page, setPage] = useState(1);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const closeFiltersBtnRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    setSelectedCategory(initialCategory);
+    setSelectedBrand(initialBrand);
+    setQuery(initialQuery);
+    setOnlyPromo(initialPromo);
+    setPage(1);
+  }, [initialCategory, initialBrand, initialQuery, initialPromo]);
+
+  useModalBehavior({
+    isOpen: mobileFiltersOpen,
+    onClose: () => setMobileFiltersOpen(false),
+    initialFocusRef: closeFiltersBtnRef,
+  });
 
   const filtered = useMemo(() => {
     const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -160,7 +176,7 @@ export function CatalogBrowser({
             value={query}
             onChange={(e) => choose(setQuery, e.target.value)}
             placeholder="Nom, marque ou référence"
-            className="min-h-[48px] w-full rounded-full bg-panel pl-11 pr-4 text-base text-ink placeholder:text-body border border-transparent focus:border-line focus:bg-white transition-colors"
+            className="min-h-[48px] w-full rounded-full liquid-glass-pill pl-11 pr-4 text-base text-ink placeholder:text-body focus:outline-none"
           />
         </div>
       </div>
@@ -172,10 +188,10 @@ export function CatalogBrowser({
             type="button"
             onClick={() => choose(setSelectedCategory, slug)}
             aria-pressed={selectedCategory === slug}
-            className={`min-h-[44px] shrink-0 rounded-full border px-5 text-sm font-semibold transition-all cursor-pointer ${
+            className={`min-h-[44px] shrink-0 rounded-full px-5 text-sm font-semibold transition-all cursor-pointer ${
               selectedCategory === slug
-                ? "border-slate-900 bg-slate-900 text-white shadow-sm"
-                : "border-line bg-white text-ink hover:border-slate-900"
+                ? "liquid-glass-tinted text-white"
+                : "liquid-glass-pill text-ink"
             }`}
           >
             {label}
@@ -183,8 +199,8 @@ export function CatalogBrowser({
         ))}
       </div>
 
-      <div className="mt-8 grid items-start gap-10 lg:grid-cols-[220px_1fr]">
-        <aside className="sticky top-24 hidden lg:block" aria-label="Filtres">{filterSidebar}</aside>
+      <div className="mt-8 grid items-start gap-10 lg:grid-cols-[240px_1fr]">
+        <aside className="sticky top-24 hidden rounded-3xl p-5 liquid-glass-regular lg:block" aria-label="Filtres">{filterSidebar}</aside>
 
         <div className="min-w-0">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -195,7 +211,9 @@ export function CatalogBrowser({
               <button
                 type="button"
                 onClick={() => setMobileFiltersOpen(true)}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-line bg-white px-4 text-sm font-semibold text-ink cursor-pointer lg:hidden hover:bg-panel"
+                aria-expanded={mobileFiltersOpen}
+                aria-label="Ouvrir les filtres du catalogue"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-full liquid-glass-pill px-4 text-sm font-semibold text-ink cursor-pointer lg:hidden"
               >
                 <SlidersHorizontal className="h-4 w-4" />
                 Filtres
@@ -204,7 +222,7 @@ export function CatalogBrowser({
                 aria-label="Trier les produits"
                 value={sortBy}
                 onChange={(e) => { setSortBy(e.target.value as typeof sortBy); setPage(1); }}
-                className="min-h-[44px] rounded-full border border-line bg-white px-4 text-sm font-medium text-ink cursor-pointer hover:border-slate-900 transition-colors"
+                className="min-h-[44px] rounded-full liquid-glass-pill px-4 text-sm font-medium text-ink cursor-pointer"
               >
                 <option value="default">Nouveautés</option>
                 <option value="price-asc">Prix croissant</option>
@@ -223,36 +241,38 @@ export function CatalogBrowser({
               <button
                 type="button"
                 onClick={resetAll}
-                className="mt-6 min-h-[48px] rounded-full bg-brand px-6 font-semibold text-white hover:bg-brand-hover transition-colors cursor-pointer"
+                className="mt-6 min-h-[48px] rounded-full liquid-glass-tinted px-6 font-semibold text-white cursor-pointer"
               >
                 Voir tous les produits
               </button>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3">
-              {pageItems.map((product) => (
-                <ProductCard key={product.id} product={product} />
+              {pageItems.map((product, idx) => (
+                <ProductCard key={product.id} product={product} index={idx} />
               ))}
             </div>
           )}
 
           {totalPages > 1 ? (
-            <nav className="mt-14 flex items-center justify-center gap-4" aria-label="Pages">
+            <nav className="mt-14 flex items-center justify-center gap-4" aria-label="Pagination du catalogue">
               <button
                 type="button"
                 disabled={safePage <= 1}
                 onClick={() => goToPage(safePage - 1)}
-                className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full border border-line bg-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 hover:bg-panel transition-colors"
+                className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full liquid-glass-pill text-ink cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                 aria-label="Page précédente"
               >
                 <ChevronLeft className="h-5 w-5" />
               </button>
-              <span className="text-sm font-semibold text-ink tabular-nums">Page {safePage} sur {totalPages}</span>
+              <span className="rounded-full liquid-glass-pill px-4 py-2 text-sm font-semibold text-ink tabular-nums">
+                Page {safePage} sur {totalPages}
+              </span>
               <button
                 type="button"
                 disabled={safePage >= totalPages}
                 onClick={() => goToPage(safePage + 1)}
-                className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full border border-line bg-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 hover:bg-panel transition-colors"
+                className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-full liquid-glass-pill text-ink cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                 aria-label="Page suivante"
               >
                 <ChevronRight className="h-5 w-5" />
@@ -264,32 +284,33 @@ export function CatalogBrowser({
 
       {mobileFiltersOpen ? (
         <div
-          className="fixed inset-0 z-50 flex justify-start bg-slate-950/50 lg:hidden"
+          className="fixed inset-0 z-50 flex justify-start bg-slate-950/35 backdrop-blur-sm lg:hidden"
           role="dialog"
           aria-modal="true"
           aria-label="Filtres du catalogue"
         >
           <div className="fixed inset-0" onClick={() => setMobileFiltersOpen(false)} aria-hidden="true" />
-          <div className="relative z-10 h-full w-full max-w-xs bg-white border-r border-line flex flex-col shadow-xl">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-line">
+          <div className="relative z-10 h-full w-full max-w-xs liquid-glass-regular border-r border-white/70 flex flex-col shadow-2xl">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200/70 bg-white/60">
               <span className="text-sm font-bold text-ink">Filtres</span>
               <button
+                ref={closeFiltersBtnRef}
                 type="button"
                 onClick={() => setMobileFiltersOpen(false)}
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-body hover:bg-panel cursor-pointer"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full border border-line bg-white/90 text-body hover:bg-white hover:text-ink cursor-pointer transition-colors"
                 aria-label="Fermer les filtres"
               >
                 <X className="w-5 h-5" strokeWidth={1.75} />
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-4">{filterSidebar}</div>
-            <div className="border-t border-line p-4">
+            <div className="border-t border-slate-200/70 bg-white/75 p-4">
               <button
                 type="button"
                 onClick={() => setMobileFiltersOpen(false)}
-                className="w-full min-h-[44px] rounded-full bg-brand text-sm font-semibold text-white hover:bg-brand-hover cursor-pointer"
+                className="w-full min-h-[44px] rounded-full liquid-glass-tinted text-sm font-semibold text-white cursor-pointer"
               >
-                Voir {filtered.length} produits
+                Voir {filtered.length} produit{filtered.length > 1 ? "s" : ""}
               </button>
             </div>
           </div>

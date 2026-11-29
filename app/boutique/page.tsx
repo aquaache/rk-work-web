@@ -6,7 +6,10 @@ import { BoutiqueClient } from "@/components/BoutiqueClient";
 export const metadata: Metadata = {
   title: "Nos produits",
   description:
-    "Ordinateurs, écrans, téléphonie, caméras, réseau et onduleurs disponibles chez RK Work à El Jadida.",
+    "Parcourez 356 références d'ordinateurs, écrans, téléphonie IP, caméras, réseau et onduleurs en stock chez RK Work à El Jadida.",
+  alternates: {
+    canonical: "/boutique",
+  },
 };
 
 export default function BoutiquePage() {

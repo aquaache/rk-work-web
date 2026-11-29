@@ -30,7 +30,7 @@ export function Logo() {
 }
 
 const iconButton =
-  "min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full text-ink hover:bg-panel transition-colors cursor-pointer";
+  "min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full text-ink bg-slate-900/[0.04] hover:bg-slate-900/[0.08] border border-slate-900/[0.06] transition-colors cursor-pointer";
 
 export function Header({ onOpenSearch }: { onOpenSearch: () => void }) {
   const pathname = usePathname();
@@ -39,18 +39,20 @@ export function Header({ onOpenSearch }: { onOpenSearch: () => void }) {
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-line bg-white no-print">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6 lg:h-[72px] lg:px-8">
+    <header className="sticky top-0 z-40 w-full px-3 pt-2.5 sm:px-6 lg:px-8 no-print pointer-events-none">
+      <div className="pointer-events-auto mx-auto flex h-16 max-w-7xl items-center gap-3 rounded-full px-4 sm:px-5 lg:h-[68px] liquid-glass-regular">
         <Logo />
 
-        <nav className="ml-6 hidden items-center gap-1 lg:flex" aria-label="Navigation principale">
+        <nav className="ml-6 hidden items-center gap-1.5 lg:flex" aria-label="Navigation principale">
           {NAV_ITEMS.map((item) => (
             <Link
               key={item.href}
               href={item.href}
               aria-current={isActive(item.href) ? "page" : undefined}
-              className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-[15px] font-medium transition-colors ${
-                isActive(item.href) ? "bg-panel text-ink" : "text-body hover:text-ink"
+              className={`inline-flex min-h-[44px] items-center rounded-full px-4 text-[15px] font-medium transition-all ${
+                isActive(item.href)
+                  ? "bg-ink/90 text-white shadow-sm"
+                  : "text-body hover:bg-slate-900/[0.05] hover:text-ink"
               }`}
             >
               {item.label}
@@ -58,14 +60,19 @@ export function Header({ onOpenSearch }: { onOpenSearch: () => void }) {
           ))}
         </nav>
 
-        <div className="ml-auto flex items-center gap-1 sm:gap-2">
+        <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={onOpenSearch}
-            className="hidden min-h-[44px] w-64 items-center gap-2.5 rounded-full bg-panel px-4 text-left text-sm text-body hover:bg-[#eaecea] cursor-pointer md:inline-flex"
+            className="hidden min-h-[44px] w-64 items-center justify-between gap-2.5 rounded-full bg-slate-900/[0.04] hover:bg-slate-900/[0.08] border border-slate-900/[0.06] px-4 text-left text-sm text-body transition-colors cursor-pointer md:inline-flex"
           >
-            <Search className="h-4 w-4" strokeWidth={1.75} />
-            <span>Rechercher un produit</span>
+            <span className="flex items-center gap-2">
+              <Search className="h-4 w-4 text-ink/70" strokeWidth={1.75} />
+              <span>Rechercher un produit</span>
+            </span>
+            <kbd className="rounded-md border border-slate-300/70 bg-white/80 px-1.5 py-0.5 text-[11px] font-medium text-slate-500">
+              ⌘K
+            </kbd>
           </button>
           <button
             type="button"
@@ -83,7 +90,7 @@ export function Header({ onOpenSearch }: { onOpenSearch: () => void }) {
           >
             <ShoppingBag className="h-5 w-5" strokeWidth={1.75} />
             {cartCount > 0 ? (
-              <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-brand px-1 text-xs font-semibold text-white tabular-nums">
+              <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-brand px-1.5 text-xs font-semibold text-white shadow-sm tabular-nums">
                 {cartCount}
               </span>
             ) : null}
@@ -101,13 +108,16 @@ export function Header({ onOpenSearch }: { onOpenSearch: () => void }) {
       </div>
 
       {menuOpen ? (
-        <nav className="border-t border-line bg-white px-4 py-2 lg:hidden" aria-label="Navigation mobile">
+        <nav
+          className="pointer-events-auto mx-auto mt-2 max-w-7xl rounded-3xl px-4 py-2 liquid-glass-regular lg:hidden"
+          aria-label="Navigation mobile"
+        >
           {NAV_ITEMS.map((item) => (
             <Link
               key={item.href}
               href={item.href}
               onClick={() => setMenuOpen(false)}
-              className="flex min-h-[48px] items-center border-b border-line text-base font-medium"
+              className="flex min-h-[48px] items-center border-b border-slate-200/60 text-base font-medium text-ink"
             >
               {item.label}
             </Link>
@@ -137,7 +147,7 @@ export function StaffHeader() {
         <div className="ml-auto flex items-center gap-2 sm:ml-0">
           <Link
             href="/admin"
-            className="inline-flex min-h-[36px] items-center rounded-full bg-slate-900 px-3.5 py-1 text-xs font-semibold tracking-wide text-white hover:bg-slate-800"
+            className="inline-flex min-h-[44px] items-center rounded-full bg-slate-900 px-4 text-xs font-semibold tracking-wide text-white hover:bg-slate-800"
           >
             Admin · Management
           </Link>

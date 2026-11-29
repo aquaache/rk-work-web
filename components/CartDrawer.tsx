@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { useModalBehavior } from "@/lib/use-modal-behavior";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -27,7 +28,6 @@ export function CartDrawer() {
     closeCart,
     updateCartQty,
     removeFromCart,
-    clearCart,
     cartTotalTTC,
     createWebOrder,
     confirmWebOrderWhatsApp,
@@ -41,15 +41,30 @@ export function CartDrawer() {
   const [errorMsg, setErrorMsg] = useState("");
   const [confirmedOrder, setConfirmedOrder] = useState<WebOrderRecord | null>(null);
   const [whatsAppUrl, setWhatsAppUrl] = useState("");
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+
+  const resetAndClose = () => {
+    setStep("cart");
+    setConfirmedOrder(null);
+    setWhatsAppUrl("");
+    setErrorMsg("");
+    closeCart();
+  };
 
   useEffect(() => {
-    if (!cartOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeCart();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [cartOpen, closeCart]);
+    if (!cartOpen) {
+      setStep("cart");
+      setConfirmedOrder(null);
+      setWhatsAppUrl("");
+      setErrorMsg("");
+    }
+  }, [cartOpen]);
+
+  useModalBehavior({
+    isOpen: cartOpen,
+    onClose: resetAndClose,
+    initialFocusRef: closeBtnRef,
+  });
 
   if (!cartOpen) return null;
 
@@ -102,24 +117,17 @@ export function CartDrawer() {
     }
   };
 
-  const resetAndClose = () => {
-    setStep("cart");
-    setConfirmedOrder(null);
-    setWhatsAppUrl("");
-    closeCart();
-  };
-
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/60 backdrop-blur-xs transition-opacity duration-200"
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/35 backdrop-blur-sm transition-opacity duration-200"
       role="dialog"
       aria-modal="true"
       aria-label="Panier et commande"
     >
       <div className="fixed inset-0" onClick={resetAndClose} aria-hidden="true" />
-      <aside className="relative z-10 flex h-full w-full max-w-md flex-col bg-white border-l border-line shadow-2xl">
+      <aside className="relative z-10 flex h-full w-full max-w-md flex-col liquid-glass-regular border-l border-white/70 shadow-2xl">
         {/* Drawer Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-line bg-white">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200/70 bg-white/40">
           <div className="flex items-center gap-2">
             {step === "checkout" ? (
               <button
@@ -140,6 +148,7 @@ export function CartDrawer() {
             </h2>
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={resetAndClose}
             className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full border border-line text-body hover:bg-panel hover:text-ink cursor-pointer transition-colors"
@@ -164,8 +173,8 @@ export function CartDrawer() {
               </p>
               <Link
                 href="/boutique"
-                onClick={closeCart}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-brand px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover shadow-sm transition-all cursor-pointer"
+                onClick={resetAndClose}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full liquid-glass-tinted px-6 py-2.5 text-sm font-semibold text-white cursor-pointer"
               >
                 <span>Découvrir le catalogue</span>
                 <ArrowRight className="w-4 h-4" />
@@ -187,7 +196,7 @@ export function CartDrawer() {
                   <div className="flex-1 min-w-0">
                     <Link
                       href={`/produit/${item.slug}`}
-                      onClick={closeCart}
+                      onClick={resetAndClose}
                       className="text-sm font-semibold text-ink line-clamp-2 hover:text-brand transition-colors"
                     >
                       {item.name}
@@ -199,23 +208,23 @@ export function CartDrawer() {
                       {formatMAD(item.priceTTC)}
                     </p>
                     <div className="mt-2.5 flex items-center justify-between gap-2">
-                      <div className="inline-flex items-center border border-line rounded-lg bg-white">
+                      <div className="inline-flex items-center rounded-full border border-slate-200/90 bg-white/95 shadow-xs overflow-hidden">
                         <button
                           type="button"
                           onClick={() => updateCartQty(item.productId, item.quantity - 1)}
-                          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-body hover:bg-panel hover:text-ink cursor-pointer"
-                          aria-label="Diminuer la quantité"
+                          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-body hover:bg-slate-100 hover:text-ink cursor-pointer transition-colors"
+                          aria-label={`Diminuer la quantité de ${item.name}`}
                         >
                           <Minus className="w-3.5 h-3.5" />
                         </button>
-                        <span className="px-2 text-xs font-bold tabular-nums text-ink">
+                        <span className="px-2.5 text-xs font-bold tabular-nums text-ink">
                           {item.quantity}
                         </span>
                         <button
                           type="button"
                           onClick={() => updateCartQty(item.productId, item.quantity + 1)}
-                          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-body hover:bg-panel hover:text-ink cursor-pointer"
-                          aria-label="Augmenter la quantité"
+                          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-body hover:bg-slate-100 hover:text-ink cursor-pointer transition-colors"
+                          aria-label={`Augmenter la quantité de ${item.name}`}
                         >
                           <Plus className="w-3.5 h-3.5" />
                         </button>
@@ -384,7 +393,7 @@ export function CartDrawer() {
 
         {/* Drawer Footer: Single Price Total Only (No HT, No TVA) */}
         {cart.length > 0 && step !== "confirmed" ? (
-          <div className="border-t border-line bg-panel p-5 space-y-3">
+          <div className="border-t border-slate-200/70 bg-white/75 p-5 space-y-3">
             <div className="flex items-center justify-between text-base">
               <span className="font-bold text-ink">Total :</span>
               <span className="text-xl font-extrabold text-ink tabular-nums">
@@ -396,7 +405,7 @@ export function CartDrawer() {
               <button
                 type="button"
                 onClick={() => setStep("checkout")}
-                className="min-h-[48px] w-full inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-white hover:bg-brand-hover shadow-sm transition-all cursor-pointer"
+                className="min-h-[48px] w-full inline-flex items-center justify-center gap-2 rounded-full liquid-glass-tinted px-4 py-3 text-sm font-bold text-white cursor-pointer"
               >
                 <span>Commander ({formatMAD(cartTotalTTC)})</span>
                 <ArrowRight className="w-4 h-4" />
@@ -406,14 +415,14 @@ export function CartDrawer() {
                 <button
                   type="button"
                   onClick={() => setStep("cart")}
-                  className="min-h-[48px] px-5 rounded-xl border border-line bg-white text-sm font-semibold text-body hover:bg-panel hover:text-ink cursor-pointer transition-colors"
+                  className="min-h-[48px] px-5 rounded-full border border-line bg-white/95 text-sm font-semibold text-body hover:bg-white hover:text-ink cursor-pointer transition-colors"
                 >
                   Retour
                 </button>
                 <button
                   type="submit"
                   form="rk-checkout-form"
-                  className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-white hover:bg-brand-hover shadow-sm transition-all cursor-pointer"
+                  className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 rounded-full liquid-glass-tinted px-4 py-3 text-sm font-bold text-white cursor-pointer"
                 >
                   <MessageCircle className="w-4 h-4" />
                   <span>Confirmer la commande</span>
@@ -422,11 +431,11 @@ export function CartDrawer() {
             )}
           </div>
         ) : step === "confirmed" ? (
-          <div className="border-t border-line bg-panel p-5">
+          <div className="border-t border-slate-200/70 bg-white/75 p-5">
             <button
               type="button"
               onClick={resetAndClose}
-              className="min-h-[48px] w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              className="min-h-[48px] w-full rounded-full bg-slate-900 px-4 py-3 text-sm font-bold text-white hover:bg-slate-800 transition-colors cursor-pointer"
             >
               Continuer mes achats
             </button>

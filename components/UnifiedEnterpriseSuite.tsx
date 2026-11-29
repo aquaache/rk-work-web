@@ -175,6 +175,18 @@ export function UnifiedEnterpriseSuite({
   // Global keyboard shortcuts (F1 to F7)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (
+        shiftModalOpen ||
+        multiLineQuoteOpen ||
+        stockAdjModalOpen ||
+        Boolean(receiptModal) ||
+        Boolean(previewDoc) ||
+        Boolean(previewOrder) ||
+        resetConfirmOpen
+      ) {
+        return;
+      }
       if (e.key === "F1") { e.preventDefault(); setActiveTab("pos"); }
       else if (e.key === "F2") { e.preventDefault(); setActiveTab("orders"); }
       else if (e.key === "F3") { e.preventDefault(); setActiveTab("pipeline"); }
@@ -185,7 +197,15 @@ export function UnifiedEnterpriseSuite({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [
+    shiftModalOpen,
+    multiLineQuoteOpen,
+    stockAdjModalOpen,
+    receiptModal,
+    previewDoc,
+    previewOrder,
+    resetConfirmOpen,
+  ]);
 
   // ==========================================
   // POS MODULE STATE
@@ -854,7 +874,7 @@ export function UnifiedEnterpriseSuite({
               <button
                 type="button"
                 onClick={() => setShiftModalOpen(true)}
-                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-xs font-semibold text-ink hover:bg-panel transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full liquid-glass-pill px-3.5 text-xs font-semibold text-ink cursor-pointer"
               >
                 <Banknote className="w-3.5 h-3.5 text-brand" />
                 <span>{activeShift ? "Rapport Z / Clôture" : "Ouvrir Caisse"}</span>
@@ -862,7 +882,8 @@ export function UnifiedEnterpriseSuite({
               <button
                 type="button"
                 onClick={() => setResetConfirmOpen(true)}
-                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-xs font-medium text-body hover:text-ink hover:bg-panel transition-colors cursor-pointer"
+                aria-label="Réinitialiser l'état de démonstration"
+                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full liquid-glass-pill px-3.5 text-xs font-medium text-body hover:text-ink cursor-pointer"
                 title="Réinitialiser l'état de démonstration"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -870,7 +891,7 @@ export function UnifiedEnterpriseSuite({
               </button>
               <Link
                 href="/boutique"
-                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800 transition-colors"
+                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800 transition-colors"
               >
                 <Store className="w-3.5 h-3.5" />
                 <span>Boutique</span>
@@ -941,9 +962,9 @@ export function UnifiedEnterpriseSuite({
       {/* ============================================================ */}
       {/* 2. UNIFIED MODULE NAVIGATION TABS */}
       {/* ============================================================ */}
-      <div className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur-md no-print">
+      <div className="sticky top-0 z-30 border-b border-line bg-white no-print">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <nav className="flex items-center gap-1 overflow-x-auto py-2.5 scrollbar-none" aria-label="Modules RK WORK OS">
+          <nav className="no-scrollbar flex items-center gap-1.5 overflow-x-auto py-2.5" aria-label="Modules RK WORK OS">
             {[
               {
                 id: "pos" as SuiteTab,
@@ -1001,10 +1022,11 @@ export function UnifiedEnterpriseSuite({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
+                  aria-current={active ? "page" : undefined}
                   className={`min-h-[44px] shrink-0 inline-flex items-center gap-2 rounded-full px-4 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
                     active
-                      ? "bg-brand text-white shadow-sm"
-                      : "text-body hover:bg-panel hover:text-ink"
+                      ? "liquid-glass-tinted text-white"
+                      : "liquid-glass-pill text-ink"
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />

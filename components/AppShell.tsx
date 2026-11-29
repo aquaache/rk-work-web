@@ -56,7 +56,7 @@ export function AppShell({
 
   return (
     <ErpProvider products={products}>
-      <div className="min-h-screen flex flex-col bg-white text-ink">
+      <div className="min-h-screen flex flex-col text-ink">
         {staffArea ? <StaffHeader /> : <Header onOpenSearch={() => setSearchOpen(true)} />}
         <main className="flex-1">{children}</main>
         {staffArea ? null : <Footer />}

@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Plus, Check } from "lucide-react";
@@ -8,20 +8,34 @@ import type { ProductRecord } from "@/lib/types";
 import { formatMAD } from "@/lib/fiscal";
 import { useErp } from "@/lib/erp-store";
 
-export function ProductCard({ product }: { product: ProductRecord }) {
+export function ProductCard({
+  product,
+  index = 0,
+}: {
+  product: ProductRecord;
+  index?: number;
+}) {
   const { addToCart, cart, getStock } = useErp();
+  const [imgLoaded, setImgLoaded] = useState(false);
   const inCartQty = cart.find((i) => i.productId === product.id)?.quantity ?? 0;
   const liveStock = getStock(product.id);
   const href = `/produit/${product.slug}`;
+  const isPriority = index < 4;
 
   return (
-    <article className="group flex flex-col rounded-2xl border border-line bg-white p-3 sm:p-4 shadow-sm hover:shadow-md transition-all duration-200">
+    <article
+      className="animate-card-in group flex flex-col rounded-3xl border border-slate-200/80 bg-white p-3 sm:p-4 shadow-sm hover:shadow-md transition-shadow duration-200"
+      style={{ animationDelay: `${Math.min(index, 7) * 40}ms` }}
+    >
       <Link
         href={href}
-        className="relative block aspect-square overflow-hidden rounded-xl bg-panel p-4 sm:p-6"
+        className="relative block aspect-square overflow-hidden rounded-2xl bg-panel/70 p-4 sm:p-6"
       >
+        {!imgLoaded ? (
+          <div className="skeleton-shimmer absolute inset-0 rounded-2xl" aria-hidden="true" />
+        ) : null}
         {product.onSale && product.discountPercent ? (
-          <span className="absolute left-2.5 top-2.5 z-10 rounded-full bg-slate-900 px-2.5 py-1 text-xs font-bold text-white tracking-wide">
+          <span className="absolute left-2.5 top-2.5 z-10 rounded-full bg-slate-900 px-2.5 py-1 text-xs font-bold text-white tracking-wide shadow-sm">
             -{product.discountPercent} %
           </span>
         ) : null}
@@ -30,7 +44,14 @@ export function ProductCard({ product }: { product: ProductRecord }) {
           alt={product.name}
           width={400}
           height={400}
-          className="h-full w-full object-contain mix-blend-multiply transition-transform duration-300 ease-out group-hover:scale-105"
+          priority={isPriority}
+          loading={isPriority ? "eager" : "lazy"}
+          decoding={isPriority ? "sync" : "async"}
+          fetchPriority={isPriority ? "high" : "low"}
+          onLoad={() => setImgLoaded(true)}
+          className={`h-full w-full object-contain mix-blend-multiply transition-all duration-300 ease-out group-hover:scale-105 ${
+            imgLoaded ? "opacity-100" : "opacity-0"
+          }`}
         />
       </Link>
 
@@ -67,10 +88,10 @@ export function ProductCard({ product }: { product: ProductRecord }) {
           <button
             type="button"
             onClick={() => addToCart(product, 1)}
-            className={`mt-2.5 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+            className={`mt-2.5 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
               inCartQty > 0
-                ? "border-brand bg-brand text-white hover:bg-brand-hover shadow-sm"
-                : "border-line bg-white text-ink hover:border-ink hover:bg-panel"
+                ? "liquid-glass-tinted text-white"
+                : "liquid-glass-pill text-ink"
             }`}
             aria-label={`Ajouter ${product.name} au panier`}
           >

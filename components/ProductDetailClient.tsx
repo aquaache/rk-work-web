@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -24,6 +24,11 @@ export function ProductDetailClient({ product }: { product: ProductRecord }) {
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
 
+  useEffect(() => {
+    setQty(1);
+    setAdded(false);
+  }, [product.id]);
+
   const liveStock = getStock(product.id);
   const lineTotal = roundMAD(product.priceTTC * qty);
 
@@ -36,7 +41,7 @@ export function ProductDetailClient({ product }: { product: ProductRecord }) {
   const whatsappOrderMessage = `Salam Ayoub / RK Work, je souhaite commander : ${qty}x ${product.name} [Réf: ${product.sku}] au montant de ${formatMAD(lineTotal)}. Merci de confirmer la disponibilité pour retrait ou expédition.`;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-20 pt-4 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl px-4 pb-32 pt-4 sm:px-6 lg:px-8">
       {/* Navigation Breadcrumb */}
       <nav aria-label="Fil d'Ariane" className="flex items-center gap-2 text-sm text-body">
         <Link
@@ -105,12 +110,15 @@ export function ProductDetailClient({ product }: { product: ProductRecord }) {
           </div>
 
           {/* Quantity and Primary Action */}
-          <div className="mt-6 flex flex-col sm:flex-row gap-3">
-            <div className="inline-flex shrink-0 items-center justify-between rounded-xl border border-line bg-white p-1 sm:w-auto">
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+            <div className="inline-flex shrink-0 items-center justify-between rounded-2xl p-1 liquid-glass-regular sm:w-auto">
               <button
                 type="button"
-                onClick={() => setQty((q) => Math.max(1, q - 1))}
-                className="inline-flex min-h-[48px] min-w-[44px] items-center justify-center rounded-lg hover:bg-panel cursor-pointer text-body hover:text-ink transition-colors"
+                onClick={() => {
+                  setQty((q) => Math.max(1, q - 1));
+                  setAdded(false);
+                }}
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-body transition-colors hover:bg-slate-900/5 hover:text-ink cursor-pointer"
                 aria-label="Diminuer la quantité"
               >
                 <Minus className="h-4 w-4" />
@@ -120,8 +128,11 @@ export function ProductDetailClient({ product }: { product: ProductRecord }) {
               </span>
               <button
                 type="button"
-                onClick={() => setQty((q) => q + 1)}
-                className="inline-flex min-h-[48px] min-w-[44px] items-center justify-center rounded-lg hover:bg-panel cursor-pointer text-body hover:text-ink transition-colors"
+                onClick={() => {
+                  setQty((q) => q + 1);
+                  setAdded(false);
+                }}
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-body transition-colors hover:bg-slate-900/5 hover:text-ink cursor-pointer"
                 aria-label="Augmenter la quantité"
               >
                 <Plus className="h-4 w-4" />
@@ -131,7 +142,7 @@ export function ProductDetailClient({ product }: { product: ProductRecord }) {
             <button
               type="button"
               onClick={handleAdd}
-              className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2.5 rounded-xl bg-brand px-6 text-sm sm:text-base font-semibold text-white hover:bg-brand-hover shadow-sm transition-all cursor-pointer"
+              className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2.5 rounded-full px-6 text-sm font-semibold text-white liquid-glass-tinted cursor-pointer sm:text-base"
             >
               {added ? <Check className="h-5 w-5" /> : <ShoppingBag className="h-5 w-5" />}
               <span>{added ? "Ajouté au panier" : "Ajouter au panier"}</span>
@@ -143,9 +154,9 @@ export function ProductDetailClient({ product }: { product: ProductRecord }) {
             href={buildWhatsAppUrl(whatsappOrderMessage, RK_WORK_INFO.whatsappDigits)}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50/70 px-4 text-sm font-semibold text-emerald-900 hover:bg-emerald-100/80 transition-colors"
+            className="mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border border-slate-300 bg-white px-5 text-sm font-semibold text-emerald-950 shadow-sm transition-colors hover:border-brand/40 hover:bg-emerald-50/60"
           >
-            <MessageCircle className="h-4 w-4 text-emerald-700" />
+            <MessageCircle className="h-4 w-4 text-brand" />
             <span>Commander directement sur WhatsApp</span>
           </a>
 
@@ -193,6 +204,27 @@ export function ProductDetailClient({ product }: { product: ProductRecord }) {
           <div className="rk-prose" dangerouslySetInnerHTML={{ __html: product.descriptionHtml }} />
         </section>
       ) : null}
+
+      {/* Floating Sticky Summary Bar (.liquid-glass-regular, no nested glass-on-glass) */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-3 z-40 px-3 sm:px-6">
+        <div className="pointer-events-auto mx-auto flex max-w-4xl items-center justify-between gap-2.5 rounded-2xl px-3.5 py-2 liquid-glass-regular sm:gap-3 sm:px-4 sm:py-2.5">
+          <div className="min-w-0">
+            <p className="truncate text-xs font-semibold text-body">{product.name}</p>
+            <p className="text-sm font-extrabold text-ink tabular-nums sm:text-base">
+              {formatMAD(lineTotal)}
+              <span className="ml-1.5 text-xs font-medium text-body">({qty} u.)</span>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleAdd}
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full bg-brand px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-hover cursor-pointer sm:px-5"
+          >
+            {added ? <Check className="h-4 w-4" /> : <ShoppingBag className="h-4 w-4" />}
+            <span>{added ? "Ajouté" : "Ajouter"}</span>
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

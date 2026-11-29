@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Search, X, ArrowRight } from "lucide-react";
 import { formatMAD } from "@/lib/fiscal";
-import { useErp } from "@/lib/erp-store";
+import { useModalBehavior } from "@/lib/use-modal-behavior";
 
 export interface SearchIndexItem {
   id: number;
@@ -33,21 +33,14 @@ export function SearchModal({
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 20);
-    } else {
-      setQuery("");
-    }
+    if (!isOpen) setQuery("");
   }, [isOpen]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, onClose]);
+  useModalBehavior({
+    isOpen,
+    onClose,
+    initialFocusRef: inputRef,
+  });
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -62,34 +55,38 @@ export function SearchModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-14 sm:pt-24 px-4 bg-black/40"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-14 sm:pt-24 px-4 bg-slate-950/35 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="Recherche de produits"
     >
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
-      <div className="relative z-10 w-full max-w-2xl rounded-xl border border-line bg-white overflow-hidden">
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-line">
+      <div className="relative z-10 w-full max-w-2xl rounded-3xl liquid-glass-regular overflow-hidden">
+        <div className="flex items-center gap-3 px-5 py-3.5 border-b border-slate-200/70 bg-white/50">
           <Search className="w-5 h-5 text-body shrink-0" strokeWidth={1.75} />
           <input
             ref={inputRef}
             type="search"
+            aria-label="Rechercher un produit"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Nom, marque ou référence"
             className="w-full min-h-[44px] bg-transparent text-sm text-ink placeholder:text-body focus:outline-none"
           />
+          <kbd className="hidden sm:inline-flex items-center rounded-full border border-line bg-white/90 px-2.5 py-1 text-[11px] font-mono font-semibold text-body shrink-0">
+            ESC
+          </kbd>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full text-body hover:bg-panel cursor-pointer"
+            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full border border-line bg-white/90 text-body hover:bg-white hover:text-ink cursor-pointer transition-colors shrink-0"
             aria-label="Fermer la recherche"
           >
             <X className="w-5 h-5" strokeWidth={1.75} />
           </button>
         </div>
 
-        <div className="max-h-[60vh] overflow-y-auto divide-y divide-line">
+        <div className="max-h-[60vh] overflow-y-auto divide-y divide-slate-200/60">
           {matches.length === 0 ? (
             <div className="p-8 text-center">
               <p className="text-sm font-semibold text-ink">
@@ -105,9 +102,9 @@ export function SearchModal({
                 key={item.id}
                 href={`/produit/${item.slug}`}
                 onClick={onClose}
-                className="flex items-center gap-4 px-4 py-3 hover:bg-panel transition-colors"
+                className="flex items-center gap-3.5 px-4 py-3 hover:bg-white/75 focus-visible:bg-white/80 transition-colors"
               >
-                <div className="h-12 w-12 shrink-0 rounded-xl bg-panel p-1">
+                <div className="h-12 w-12 shrink-0 rounded-xl border border-slate-200/70 bg-white/90 p-1">
                   <Image
                     src={item.image}
                     alt={item.name}
@@ -132,7 +129,7 @@ export function SearchModal({
           )}
         </div>
 
-        <div className="border-t border-line bg-panel px-4 py-3 flex items-center justify-between gap-3">
+        <div className="border-t border-slate-200/70 bg-white/70 px-4 py-3 flex items-center justify-between gap-3">
           <span className="text-xs text-body tabular-nums">
             {query.trim() ? "" : `${items.length} produits`}
           </span>

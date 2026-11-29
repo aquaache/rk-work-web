@@ -4,6 +4,11 @@ import { RK_WORK_INFO } from "@/lib/store-info";
 
 export const metadata: Metadata = {
   title: "Le magasin",
+  description:
+    "RK Work à El Jadida depuis 2017 : matériel informatique, téléphonie IP et vidéosurveillance pour entreprises, administrations et particuliers.",
+  alternates: {
+    canonical: "/a-propos",
+  },
 };
 
 export default function AProposPage() {
